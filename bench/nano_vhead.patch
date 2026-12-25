@@ -1,0 +1,26 @@
+--- a/src/metal/nano.m
++++ b/src/metal/nano.m
+@@ -201,6 +201,7 @@
+     s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_fork_select.metal")];
+     s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_fork_high.metal")];
+ #endif
++    if(getenv("NANO_VHEAD")) s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_vhead.metal")];
+     lib=[gpu newLibraryWithSource:s options:opts error:&err];
+     require(lib!=nil,err.description.UTF8String);
+     pipelines=[NSMutableDictionary new];
+@@ -1697,6 +1698,7 @@
+     executeChain(g,steps,end,0);
+ }
+ #include "nano_checks.inc"
++#include "../../bench/nano_vhead.inc"
+ // Exercise sparse selection at the context boundary without loading the weights.
+ static void testIndex(void){
+     Ref scores=scratch(CTX),indices=scratch(2048);
+@@ -3147,6 +3149,7 @@
+             planDecode(&single,0);
+             if(draftPath) planDecode(&verify,1);
+         }
++        initVhead();
+         bootMark("plan");
+ #ifdef NANO_BOOT_PROFILE
+         const char *chunks=getenv("NANO_BOOT_DENSE");

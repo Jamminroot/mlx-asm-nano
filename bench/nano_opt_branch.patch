@@ -1,0 +1,69 @@
+--- a/src/metal/nano.m
++++ b/src/metal/nano.m
+@@ -196,6 +196,22 @@
+ #endif
+ #ifdef NANO_BRANCH_COMPARE
+     s=[@"#define NANO_BRANCH_COMPARE 1\n" stringByAppendingString:s];
++#endif
++#ifdef NANO_OPT_BRANCH_COMPARE
++    if(getenv("NANO_DFLASH") || testTree)
++        s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_opt_branch.metal")];
++#else
++    if((getenv("NANO_DFLASH") || testTree) && getenv("NANO_OPT_BRANCH")){
++        unsigned obm=atoi(getenv("NANO_OPT_BRANCH"));
++        require(obm<=3,"invalid NANO_OPT_BRANCH mode (0..3)");
++        if(obm){
++            NSString *ob=[source(@"bench/nano_opt_branch.metal")
++                stringByReplacingOccurrencesOfString:@"uint mode = ctl[31];"
++                                          withString:@"uint mode = NANO_OPT_BRANCH_STATIC;"];
++            require([ob containsString:@"NANO_OPT_BRANCH_STATIC"],"opt branch static mode hook");
++            s=[s stringByAppendingFormat:@"\n#define NANO_OPT_BRANCH_STATIC %uu\n%@",obm,ob];
++        }
++    }
+ #endif
+     lib=[gpu newLibraryWithSource:s options:opts error:&err];
+     require(lib!=nil,err.description.UTF8String);
+@@ -1985,6 +2001,12 @@
+ #ifdef NANO_BRANCH_COMPARE
+ static unsigned branchMode;
+ #endif
++static unsigned optBranch;
++static void applyOptBranch(unsigned mode){
++    require(mode<=3,"invalid NANO_OPT_BRANCH mode (0..3)");
++    optBranch=mode;
++    if(expandTree.n>=3) expandTree.steps[2].pipeline=pipelineFor(mode?@"tree_expand_opt":@"tree_expand");
++}
+ #ifdef NANO_MTP_BENCH
+ #include "../../bench/nano_mtp.inc"
+ #endif
+@@ -2014,6 +2036,7 @@
+     p[0]=ids[pos];p[1]=pos;
+     uint64_t seeds[9]={*rng};
+     initDraw(cycles*VERIFY,0,temp,logMinP,seeds);
++    if(optBranch) ctl[31]=optBranch;
+ #ifdef NANO_BRANCH_COMPARE
+     ctl[31]=branchMode;
+     if(branchMode>=4){
+@@ -2363,6 +2386,14 @@
+     branchMode=[req[@"experiment"] unsignedIntValue];
+     require(branchMode<=7 && treeEnabled && !treeQueue,"invalid branch comparison");
+     fprintf(stderr,"branch_mode %u\n",branchMode);
++#endif
++#ifdef NANO_OPT_BRANCH_COMPARE
++    dropPrepared();
++    previous=0;
++    unsigned obMode=[req[@"experiment"] unsignedIntValue];
++    require(obMode<=3 && treeEnabled && !treeQueue,"invalid opt branch comparison");
++    applyOptBranch(obMode);
++    fprintf(stderr,"branch_mode %u\n",obMode);
+ #endif
+ #ifdef NANO_GATE_COMPARE
+     static Ref dimensions;
+@@ -3040,6 +3071,7 @@
+         }
+ #endif
+         build();
++        if(getenv("NANO_OPT_BRANCH") && treeEnabled) applyOptBranch(atoi(getenv("NANO_OPT_BRANCH")));
+         bootMark("build");
+         if(getenv("NANO_MQA_EXACT") || getenv("NANO_SHORT_EXACT")) initPromptMQA();
+         if(expertLimit && !promptMQA) expertLimit=denseLimit=0;

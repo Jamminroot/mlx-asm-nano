@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Local Studio · Qwen4 &amp; NemoChonk</title>
+<style>
+:root{--bg:#070a12;--bg2:#0e1320;--bg3:#161e30;--border:#233049;--text:#edf2fa;--muted:#8a9bb8;--accent:#6366f1;--accent2:#38bdf8;--green:#34d399;--amber:#fbbf24;--red:#f87171;--radius:12px;}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;background:radial-gradient(1200px 600px at 15% -10%,rgba(99,102,241,.14),transparent 60%),radial-gradient(900px 500px at 85% 0%,rgba(56,189,248,.09),transparent 55%),var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Inter',system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased;}
+.app{display:flex;flex-direction:column;height:100vh;}
+header{display:flex;align-items:center;gap:12px;padding:10px 18px;background:rgba(14,19,32,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap;}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;letter-spacing:-0.02em;}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);}
+.badge{font-size:11px;padding:3px 9px;border-radius:999px;background:var(--bg3);border:1px solid var(--border);color:var(--muted);font-weight:500;}
+.badge.live{color:var(--accent2);border-color:#26496b;}
+.badge.ok{color:var(--green);border-color:#1e5245;}
+.badge.warn{color:var(--amber);border-color:#5c4516;}
+.tabs{display:flex;background:rgba(7,10,18,.8);padding:3px;border-radius:10px;border:1px solid var(--border);gap:3px;}
+.tab{padding:6px 14px;border-radius:7px;border:none;background:transparent;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;transition:.15s;}
+.tab.active{background:linear-gradient(135deg,#6366f1,#3b82f6);color:#fff;box-shadow:0 2px 10px rgba(99,102,241,.35);}
+.controls{display:flex;align-items:center;gap:9px;margin-left:auto;flex-wrap:wrap;}
+select,input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:5px 9px;font-size:12px;outline:none;}
+.hud{display:flex;gap:12px;font-size:12px;font-family:'SF Mono',ui-monospace,monospace;color:var(--muted);background:rgba(7,10,18,.85);padding:5px 11px;border-radius:8px;border:1px solid var(--border);}
+.hud b{color:var(--green);} .hud .c-blue{color:var(--accent2);} .hud .c-amb{color:var(--amber);}
+main{flex:1;min-height:0;display:flex;position:relative;}
+.view{display:none;width:100%;height:100%;}
+.view.active{display:flex;}
+#view-svg{flex-direction:column;}
+.svg-top{padding:11px 18px;background:var(--bg2);border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:8px;flex-shrink:0;}
+.prompt-row{display:flex;gap:8px;}
+.prompt-row input{flex:1;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 14px;font-size:14px;outline:none;transition:border-color .15s,box-shadow .15s;}
+.prompt-row input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(99,102,241,.18);}
+.btn{padding:9px 16px;border-radius:10px;border:none;background:linear-gradient(135deg,#6366f1,#3b82f6);color:#fff;font-weight:600;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:filter .15s,transform .1s;}
+.btn:hover{filter:brightness(1.1);}
+.btn:active{transform:translateY(1px);}
+.btn:disabled{opacity:.45;cursor:not-allowed;filter:none;}
+.btn.stop{background:var(--red);}
+.btn.accent2{background:#0284c7;}
+.btn.ghost{background:var(--bg3);color:var(--text);border:1px solid var(--border);padding:5px 10px;font-size:12px;}
+.btn.ghost.active{border-color:var(--accent);color:#fff;background:#233152;}
+.presets{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+.chip{font-size:11.5px;padding:4px 10px;border-radius:999px;background:var(--bg3);border:1px solid var(--border);color:var(--muted);cursor:pointer;transition:.15s;}
+.chip:hover{color:var(--text);border-color:var(--accent);}
+.toggle-lbl{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px;cursor:pointer;}
+.svg-split{flex:1;min-height:0;display:grid;grid-template-columns:430px 1fr;}
+@media(max-width:980px){.svg-split{grid-template-columns:1fr;grid-template-rows:42% 58%;}}
+.svg-left{display:flex;flex-direction:column;border-right:1px solid var(--border);min-height:0;background:var(--bg);}
+.think-box{border-bottom:1px solid var(--border);background:#0f1420;}
+.think-hdr{padding:7px 12px;font-size:12px;color:var(--amber);cursor:pointer;display:flex;justify-content:space-between;user-select:none;font-weight:600;}
+.think-body{max-height:150px;overflow:auto;padding:0 12px 10px;font-size:12px;line-height:1.5;color:var(--muted);white-space:pre-wrap;font-family:'SF Mono',ui-monospace,monospace;}
+.think-body.collapsed{display:none;}
+.audit-box{border-bottom:1px solid var(--border);background:#0c1522;}
+.audit-hdr{padding:7px 12px;font-size:12px;color:var(--accent2);cursor:pointer;display:flex;justify-content:space-between;user-select:none;font-weight:600;}
+.audit-body{max-height:175px;overflow:auto;padding:0 12px 10px;font-size:11.5px;line-height:1.45;color:#b8d0ee;white-space:pre-wrap;font-family:'SF Mono',ui-monospace,monospace;}
+.audit-body.collapsed{display:none;}
+.code-hdr{padding:7px 12px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;background:var(--bg2);}
+.code-pre{flex:1;overflow:auto;padding:12px;font-family:'SF Mono',ui-monospace,monospace;font-size:12px;line-height:1.45;color:#c9d7ee;white-space:pre-wrap;word-break:break-word;}
+.svg-right{display:flex;flex-direction:column;min-height:0;position:relative;}
+.stage-bar{padding:7px 12px;background:var(--bg2);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+.pass-tabs{display:inline-flex;gap:4px;align-items:center;}
+.stage{flex:1;min-height:0;position:relative;overflow:auto;display:flex;align-items:center;justify-content:center;padding:18px;}
+.stage.bg-dark{background:#0d1117;}
+.stage.bg-light{background:#f8fafc;}
+.stage.bg-check{background-color:#131822;background-image:linear-gradient(45deg,#1b2333 25%,transparent 25%),linear-gradient(-45deg,#1b2333 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1b2333 75%),linear-gradient(-45deg,transparent 75%,#1b2333 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0;}
+#svg-live{width:100%;height:100%;display:flex;align-items:center;justify-content:center;transform-origin:center center;transition:transform .08s;}
+#svg-live svg{max-width:100%;max-height:100%;width:auto;height:auto;border-radius:8px;box-shadow:0 12px 40px rgba(0,0,0,.45);}
+#html-live{width:100%;height:100%;border:none;border-radius:10px;background:#fff;display:none;}
+.empty-stage{text-align:center;color:var(--muted);max-width:390px;line-height:1.6;font-size:13.5px;}
+.pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent2);animation:p 1s infinite;}
+@keyframes p{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.7)}}
+/* Chat Layout */
+#view-chat{flex-direction:column;}
+.chat-top{padding:8px 18px;background:var(--bg2);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-shrink:0;}
+.sys-input{flex:1;background:var(--bg);color:var(--muted);border:1px solid var(--border);border-radius:8px;padding:5px 10px;font-size:12px;}
+.chat-log{flex:1;overflow-y:auto;padding:20px 18px;display:flex;flex-direction:column;gap:16px;}
+.msg{max-width:900px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:6px;}
+.msg.user .bubble{align-self:flex-end;background:#1e2b4a;border:1px solid #2e4270;border-radius:14px 14px 4px 14px;padding:11px 15px;max-width:80%;white-space:pre-wrap;line-height:1.55;font-size:14px;}
+.msg.assistant .bubble{background:var(--bg2);border:1px solid var(--border);border-radius:14px 14px 14px 4px;padding:13px 16px;line-height:1.65;font-size:14px;}
+.msg-meta{font-size:11px;color:var(--muted);font-family:'SF Mono',ui-monospace,monospace;display:flex;gap:10px;padding:0 4px;}
+.chat-think{background:#0f1420;border:1px solid var(--border);border-radius:9px;margin-bottom:10px;overflow:hidden;}
+.chat-think summary{padding:6px 11px;font-size:12px;color:var(--amber);cursor:pointer;font-weight:600;}
+.chat-think pre{padding:6px 11px 10px;font-size:12px;color:var(--muted);white-space:pre-wrap;font-family:'SF Mono',ui-monospace,monospace;max-height:240px;overflow:auto;}
+.md pre{background:#0a0d13;border:1px solid var(--border);border-radius:8px;padding:11px;overflow:auto;margin:8px 0;font-family:'SF Mono',ui-monospace,monospace;font-size:12.5px;position:relative;}
+.md code{background:#182032;padding:1px 5px;border-radius:4px;font-family:'SF Mono',ui-monospace,monospace;font-size:12.5px;}
+.md pre code{background:transparent;padding:0;}
+.md h1,.md h2,.md h3{margin:10px 0 6px;font-weight:700;}
+.md ul,.md ol{margin:6px 0 6px 20px;}
+.md p{margin:6px 0;}
+.inline-svg-card{margin-top:10px;border:1px solid var(--border);border-radius:10px;background:#0d1117;padding:10px;display:flex;flex-direction:column;gap:8px;}
+.inline-svg-card svg{max-width:100%;max-height:380px;height:auto;margin:0 auto;display:block;}
+.chat-bar{padding:12px 18px;background:var(--bg2);border-top:1px solid var(--border);flex-shrink:0;}
+.chat-bar-in{max-width:900px;margin:0 auto;display:flex;gap:8px;align-items:flex-end;}
+.chat-bar textarea{flex:1;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:11px;padding:10px 14px;font-size:14px;font-family:inherit;resize:none;min-height:44px;max-height:160px;outline:none;line-height:1.45;}
+.chat-bar textarea:focus{border-color:var(--accent);}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="brand"><span class="dot"></span>mlx-asm Studio</div>
+  <select id="model-sel" aria-label="Model" onchange="selectModel()">
+    <option value="qwen4-35b-a3b">Qwen4 Refit · 35B</option>
+    <option value="nemochonk-nano-95b-a7b">NemoChonk Q8 · 95B</option>
+  </select>
+  <span class="badge" id="model-badge" role="status">Ready</span>
+  <input id="api-key" type="password" placeholder="API key" aria-label="API key" autocomplete="off" style="width:100px">
+  <div class="tabs">
+    <button class="tab active" id="tab-svg" onclick="switchTab('svg')">Live SVG / HTML Studio</button>
+    <button class="tab" id="tab-chat" onclick="switchTab('chat')">Multi-Turn Chat</button>
+  </div>
+  <div class="controls">
+    <select id="mode-sel" onchange="applyPresetMode()">
+      <option value="fast" selected>Fast Non-Thinking (T=0.7, p=0.80)</option>
+      <option value="think">Thinking — Low Effort (T=1.0)</option>
+      <option value="think_high">Thinking — High Effort (T=1.0)</option>
+      <option value="think_max">Thinking — Max Effort (T=1.0)</option>
+      <option value="greedy">Deterministic Greedy (T=0.0)</option>
+    </select>
+    <label style="font-size:12px;color:var(--muted)">Temp <input id="temp-in" type="number" step="0.1" min="0" max="2" value="0.7" style="width:56px"></label>
+    <label style="font-size:12px;color:var(--muted)">MaxTok <input id="maxtok-in" type="number" step="1024" min="256" max="65536" value="16384" style="width:74px"></label>
+    <div class="hud" title="Live server-side rolling decode speed & exact token count">
+      <span>Dec <b id="hud-dec">--</b> t/s</span>
+      <span>Pre <b class="c-blue" id="hud-pre">--</b> t/s</span>
+      <span>Tok <b class="c-amb" id="hud-tok">0</b></span>
+    </div>
+  </div>
+</header>
+<main>
+  <!-- TAB 1: LIVE SVG / HTML STUDIO -->
+  <section class="view active" id="view-svg">
+    <div class="svg-top">
+      <div class="prompt-row">
+        <input id="svg-prompt" placeholder="Describe an SVG or interactive HTML scene (or type an adjustment and click Look &amp; Fix)..." onkeydown="if(event.key==='Enter')runSvg()"/>
+        <button class="btn" id="svg-go" onclick="runSvg()">Draw Live</button>
+        <button class="btn stop" id="svg-stop" style="display:none" onclick="stopGen()">Stop</button>
+      </div>
+      <div class="presets">
+        <span style="font-size:11.5px;color:var(--muted)">Presets:</span>
+        <span class="chip" onclick="setSvgPrompt('A richly detailed cyberpunk Tokyo street at night with neon kanji signs, wet reflective rain puddles, glowing vending machine, and flying cars in the purple mist')">Cyberpunk Tokyo</span>
+        <span class="chip" onclick="setSvgPrompt('A detailed cutaway illustration of a luxury mechanical tourbillon watch movement with interlocking brass gears, ruby jewels, balance wheel, and brushed steel bridges')">Tourbillon Watch</span>
+        <span class="chip" onclick="setSvgPrompt('An ornate isometric Apple Mac Studio desk setup with Studio Display showing glowing GPU shaders, coffee mug, succulent plant, and warm sunset window light')">Isometric Mac Studio</span>
+        <span class="chip" onclick="setSvgPrompt('A vibrant vintage astronomy poster of the solar system with sun corona, ringed Saturn, asteroid belt, elliptical orbits, and starfield')">Solar System</span>
+        <span class="chip" onclick="setSvgPrompt('A geometric origami neon dragon breathing plasma fire over dark mountain peaks with dramatic gradients')">Origami Dragon</span>
+        <span class="chip" onclick="setSvgPrompt('A full standalone HTML+CSS+JS interactive analog and digital world clock with smooth sweeping second hand, glowing dark dial, and timezone toggles')">Interactive HTML Clock</span>
+        <span style="margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px">Passes
+            <select id="svg-passes" title="Automatically inspect rendered SVG (geometry + pixels) and adjust">
+              <option value="1">1 (Single)</option>
+              <option value="2" selected>2 (Look &amp; Fix)</option>
+              <option value="3">3 (Deep Polish)</option>
+            </select>
+          </label>
+          <label class="toggle-lbl"><input type="checkbox" id="svg-refine"> Refine previous (prefix cache)</label>
+        </span>
+      </div>
+    </div>
+    <div class="svg-split">
+      <div class="svg-left">
+        <div class="think-box" id="svg-think-wrap" style="display:none">
+          <div class="think-hdr" onclick="toggleBox('svg-think')">
+            <span id="svg-think-title">Thinking...</span><span>click to toggle</span>
+          </div>
+          <div class="think-body" id="svg-think"></div>
+        </div>
+        <div class="audit-box" id="svg-audit-wrap" style="display:none">
+          <div class="audit-hdr" onclick="toggleBox('svg-audit')">
+            <span id="svg-audit-title">Visual Inspection</span><span>click to toggle</span>
+          </div>
+          <div class="audit-body collapsed" id="svg-audit"></div>
+        </div>
+        <div class="code-hdr">
+          <span id="svg-status">Ready</span>
+          <button class="btn ghost" style="margin-left:auto" onclick="copySvg()">Copy</button>
+          <button class="btn ghost" onclick="downloadSvg()">Download</button>
+        </div>
+        <pre class="code-pre" id="svg-code"></pre>
+      </div>
+      <div class="svg-right">
+        <div class="stage-bar">
+          <span id="render-mode-badge" class="badge">Live SVG Canvas</span>
+          <div class="pass-tabs" id="pass-tabs"></div>
+          <button class="btn ghost" onclick="zoomSvg(0.85)">-</button>
+          <button class="btn ghost" onclick="zoomSvg(0)" id="zoom-lbl">100%</button>
+          <button class="btn ghost" onclick="zoomSvg(1.18)">+</button>
+          <button class="btn ghost" onclick="cycleBg()" id="bg-btn">BG: Check</button>
+          <button class="btn accent2" id="svg-fix-btn" style="padding:5px 11px;font-size:12px;margin-left:auto" onclick="inspectAndAdjustNow()" disabled title="Inspect the rendered SVG (bounding boxes, broken refs, pixel layout) and ask Qwen4 to adjust it">Look &amp; Fix</button>
+          <button class="btn ghost" onclick="clearSvg()">Clear</button>
+        </div>
+        <div class="stage bg-check" id="svg-stage">
+          <div id="svg-live"><div class="empty-stage">Pick a preset or type any prompt above.<br/><br/><b>Auto Look &amp; Fix:</b> even in <b>Fast Non-Thinking</b> mode, Studio inspects the rendered SVG (bounding boxes, clipped edges, broken defs, and pixel layout map) and feeds visual feedback back into Qwen4 via the 500K prefix cache.</div></div>
+          <iframe id="html-live" sandbox="allow-scripts"></iframe>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: MULTI-TURN CHAT -->
+  <section class="view" id="view-chat">
+    <div class="chat-top">
+      <span style="font-size:12px;color:var(--muted);white-space:nowrap">System:</span>
+      <input class="sys-input" id="chat-sys" value="You are a helpful, concise assistant running locally on Apple Silicon."/>
+      <span class="badge" id="chat-ctx-badge">0 / 500,000 ctx</span>
+      <button class="btn ghost" onclick="clearChat()">New Chat</button>
+    </div>
+    <div class="chat-log" id="chat-log"></div>
+    <div class="chat-bar">
+      <div class="chat-bar-in">
+        <textarea id="chat-in" rows="1" placeholder="Message the selected model… (Enter to send, Shift+Enter for newline)" onkeydown="chatKey(event)" oninput="autoGrow(this)"></textarea>
+        <button class="btn" id="chat-send" onclick="sendChat()">Send</button>
+        <button class="btn stop" id="chat-stop" style="display:none" onclick="stopGen()">Stop</button>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+<script>
+let abortCtrl = null;
+let svgZoom = 1, bgIdx = 0;
+const bgs = ['bg-check','bg-dark','bg-light'];
+const bgNames = ['BG: Check','BG: Dark','BG: Light'];
+let svgHistory = [];
+let svgPasses = [];
+let activePassIdx = -1;
+let chatHistory = [];
+let lastSvgRaw = '', lastRenderKind = 'svg';
+let rafPending = false, lastHtmlTs = 0;
+
+const modelSelect = document.getElementById('model-sel');
+const modelBadge = document.getElementById('model-badge');
+const keyField = document.getElementById('api-key');
+const nano = () => modelSelect.value === 'nemochonk-nano-95b-a7b';
+const contextSize = () => (nano() ? 65536 : 524288).toLocaleString();
+function authHeaders(){
+  if(!keyField.value.trim()){keyField.focus();throw new Error('Enter API key');}
+  return {'Content-Type':'application/json','Authorization':'Bearer '+keyField.value.trim()};
+}
+async function selectModel(load=true){
+  localStorage.setItem('studio-model',modelSelect.value);
+  const modes=document.getElementById('mode-sel');
+  modes.options[0].disabled=nano();
+  if(nano() && modes.value==='fast')modes.value='think_high';
+  applyPresetMode();
+  document.getElementById('chat-ctx-badge').textContent = '— / '+contextSize()+' ctx';
+  modelBadge.textContent='On demand';
+  if(!load || !keyField.value.trim())return;
+  modelSelect.disabled=true;
+  modelBadge.textContent='Loading…';
+  try{
+    const res=await fetch('/v1/models/load',{method:'POST',headers:authHeaders(),body:JSON.stringify({model:modelSelect.value})});
+    if(!res.ok)throw new Error((await res.json()).error.message);
+    modelBadge.textContent='Ready';
+  }catch(e){modelBadge.textContent=e.message;}
+  finally{modelSelect.disabled=false;}
+}
+if(localStorage.getItem('studio-model')==='nemochonk-nano-95b-a7b')modelSelect.selectedIndex=1;
+selectModel(false);
+
+function switchTab(t){
+  document.getElementById('tab-svg').classList.toggle('active', t==='svg');
+  document.getElementById('tab-chat').classList.toggle('active', t==='chat');
+  document.getElementById('view-svg').classList.toggle('active', t==='svg');
+  document.getElementById('view-chat').classList.toggle('active', t==='chat');
+}
+function applyPresetMode(){
+  const m = document.getElementById('mode-sel').value;
+  document.getElementById('temp-in').value = (m==='think'||m==='think_high'||m==='think_max') ? '1.0' : (m==='fast' ? '0.7' : '0.0');
+  const mt = document.getElementById('maxtok-in');
+  if(m === 'think_max' && parseInt(mt.value,10) < 32768) mt.value = '32768';
+  else if(m === 'think_high' && parseInt(mt.value,10) < 24576) mt.value = '24576';
+  else if((m === 'fast' || m === 'think' || m === 'greedy') && parseInt(mt.value,10) > 16384) mt.value = '16384';
+}
+function getGenOpts(){
+  const m = document.getElementById('mode-sel').value;
+  const isThink = (m === 'think' || m === 'think_high' || m === 'think_max');
+  const effort = m === 'think_max' ? 'xhigh' : (m === 'think_high' ? 'high' : (isThink ? 'low' : 'off'));
+  const t = parseFloat(document.getElementById('temp-in').value) || 0;
+  const max_tokens = parseInt(document.getElementById('maxtok-in').value, 10) || 16384;
+  if(nano())return {reasoning_effort:m==='think_max'?'max':m==='think_high'?'high':'low',
+    temperature:t,top_p:1,top_k:0,min_p:0.005,max_tokens,stream_options:{include_usage:true}};
+  return {
+    enable_thinking: isThink,
+    reasoning_effort: effort,
+    temperature: t,
+    top_p: isThink ? 0.95 : 0.80,
+    top_k: 20,
+    presence_penalty: 0.0,
+    max_tokens
+  };
+}
+function stopGen(){ if(abortCtrl){ abortCtrl.abort(); abortCtrl = null; } }
+function setSvgPrompt(s){ document.getElementById('svg-prompt').value = s; runSvg(); }
+function toggleBox(id){ document.getElementById(id).classList.toggle('collapsed'); }
+function setStageBadge(txt, cls){
+  const b = document.getElementById('render-mode-badge');
+  b.textContent = txt;
+  b.className = 'badge' + (cls ? ' ' + cls : '');
+}
+function zoomSvg(f){
+  svgZoom = f===0 ? 1 : Math.max(0.25, Math.min(4, svgZoom*f));
+  document.getElementById('svg-live').style.transform = 'scale('+svgZoom.toFixed(2)+')';
+  document.getElementById('zoom-lbl').textContent = Math.round(svgZoom*100)+'%';
+}
+function cycleBg(){
+  const st = document.getElementById('svg-stage');
+  st.classList.remove(bgs[bgIdx]); bgIdx = (bgIdx+1)%bgs.length; st.classList.add(bgs[bgIdx]);
+  document.getElementById('bg-btn').textContent = bgNames[bgIdx];
+}
+function renderPassTabs(){
+  const host = document.getElementById('pass-tabs');
+  host.innerHTML = '';
+  svgPasses.forEach((p, idx)=>{
+    const btn = document.createElement('button');
+    btn.className = 'btn ghost' + (idx === activePassIdx ? ' active' : '');
+    btn.textContent = 'Pass ' + (idx + 1);
+    btn.onclick = ()=>selectPass(idx);
+    host.appendChild(btn);
+  });
+}
+function selectPass(idx){
+  if(idx < 0 || idx >= svgPasses.length) return;
+  activePassIdx = idx;
+  const p = svgPasses[idx];
+  document.getElementById('svg-code').textContent = p.code;
+  if(p.auditText){
+    document.getElementById('svg-audit-wrap').style.display = 'block';
+    document.getElementById('svg-audit-title').textContent = p.auditTitle;
+    document.getElementById('svg-audit').textContent = p.auditText;
+  }
+  renderLiveArtwork(p.code, true);
+  renderPassTabs();
+}
+function clearSvg(){
+  svgHistory = []; svgPasses = []; activePassIdx = -1; lastSvgRaw = '';
+  document.getElementById('svg-code').textContent = '';
+  document.getElementById('svg-think').textContent = '';
+  document.getElementById('svg-think-wrap').style.display = 'none';
+  document.getElementById('svg-audit').textContent = '';
+  document.getElementById('svg-audit-wrap').style.display = 'none';
+  document.getElementById('html-live').style.display = 'none';
+  document.getElementById('svg-fix-btn').disabled = true;
+  renderPassTabs();
+  setStageBadge('Live SVG Canvas', '');
+  const sl = document.getElementById('svg-live');
+  sl.style.display = 'flex';
+  sl.innerHTML = '<div class="empty-stage">Canvas cleared. Enter a prompt above to draw live.</div>';
+}
+
+/* Progressive Real-Time SVG Sanitizer & Auto-Closer */
+function extractProgressiveSvg(text){
+  const m = text.match(/<svg\b[\s\S]*/i);
+  if(!m) return null;
+  let s = m[0];
+  const endIdx = s.search(/<\/svg>/i);
+  if(endIdx !== -1) return s.slice(0, endIdx + 6);
+  const lastLt = s.lastIndexOf('<'), lastGt = s.lastIndexOf('>');
+  if(lastLt > lastGt) s = s.slice(0, lastLt);
+  const stack = [];
+  const re = /<(\/?)([a-zA-Z][\w:-]*)([^>]*)>/g;
+  let t;
+  const voids = new Set(['path','circle','ellipse','rect','line','polygon','polyline','stop','use','image','feGaussianBlur','feOffset','feMergeNode','feDropShadow','feFlood','feComposite','feBlend','animate','animateTransform']);
+  while((t = re.exec(s)) !== null){
+    const closing = t[1] === '/', name = t[2], attrs = t[3];
+    if(closing){ while(stack.length && stack[stack.length-1] !== name) stack.pop(); if(stack.length) stack.pop(); }
+    else if(!attrs.trim().endsWith('/') && !voids.has(name)){ stack.push(name); }
+  }
+  for(let i = stack.length - 1; i >= 0; i--) s += '</' + stack[i] + '>';
+  if(!/<\/svg>$/i.test(s)) s += '</svg>';
+  return s;
+}
+function extractHtmlDoc(text){
+  const fence = text.match(/```html\s*([\s\S]*?)(?:```|$)/i);
+  if(fence && /<(!doctype|html|style|script|canvas|body)/i.test(fence[1])) return fence[1];
+  const raw = text.match(/<!doctype\s+html[\s\S]*/i) || text.match(/<html\b[\s\S]*/i);
+  return raw ? raw[0] : null;
+}
+
+// Only insert inert SVG in the document that holds the API key.
+function showSvg(host, source){
+  const template=document.createElement('template');
+  template.innerHTML=source;
+  const root=template.content.querySelector('svg');
+  if(!root)return;
+  for(const el of [root,...root.querySelectorAll('*')]){
+    if(el.namespaceURI!=='http://www.w3.org/2000/svg' ||
+       /^(script|foreignObject|set|animate.*|discard|a|style|handler)$/i.test(el.localName)){
+      el.remove(); continue;
+    }
+    for(const a of [...el.attributes]){
+      if(/^on/i.test(a.localName) || (a.localName==='href' && !a.value.startsWith('#')))
+        el.removeAttributeNode(a);
+    }
+  }
+  host.replaceChildren(root);
+}
+function renderLiveArtwork(text, isFinal){
+  lastSvgRaw = text;
+  const htmlDoc = extractHtmlDoc(text);
+  const sl = document.getElementById('svg-live');
+  const hl = document.getElementById('html-live');
+  if(htmlDoc){
+    lastRenderKind = 'html';
+    const now = performance.now();
+    if(isFinal || now - lastHtmlTs > 180){
+      lastHtmlTs = now;
+      sl.style.display = 'none'; hl.style.display = 'block';
+      setStageBadge(isFinal ? 'Live HTML Ready' : 'Streaming HTML...', isFinal ? 'ok' : 'live');
+      hl.srcdoc = htmlDoc;
+    }
+    return;
+  }
+  const svg = extractProgressiveSvg(text);
+  if(svg){
+    lastRenderKind = 'svg';
+    hl.style.display = 'none'; sl.style.display = 'flex';
+    setStageBadge(isFinal ? 'SVG Complete' : 'Drawing Live...', isFinal ? 'ok' : 'live');
+    showSvg(sl,svg);
+    const el = sl.querySelector('svg');
+    if(el && !el.getAttribute('viewBox') && el.getAttribute('width') && el.getAttribute('height')){
+      el.setAttribute('viewBox', '0 0 '+parseFloat(el.getAttribute('width'))+' '+parseFloat(el.getAttribute('height')));
+    }
+  }
+}
+function scheduleRender(text){
+  if(rafPending) return;
+  rafPending = true;
+  requestAnimationFrame(()=>{ rafPending = false; renderLiveArtwork(text, false); });
+}
+function copySvg(){ const c = extractHtmlDoc(lastSvgRaw) || extractProgressiveSvg(lastSvgRaw) || lastSvgRaw; navigator.clipboard.writeText(c); }
+function downloadSvg(){
+  const isH = lastRenderKind === 'html';
+  const c = isH ? (extractHtmlDoc(lastSvgRaw)||lastSvgRaw) : (extractProgressiveSvg(lastSvgRaw)||lastSvgRaw);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([c], {type: isH ? 'text/html' : 'image/svg+xml'}));
+  a.download = isH ? 'mlx-asm-scene.html' : 'mlx-asm-artwork.svg';
+  a.click();
+}
+
+/* ============================================================================
+ * Live Browser Visual + Geometry Inspector (DOM + Offscreen Canvas Pixel Audit)
+ * Lets Qwen4 "see" what it actually rendered — works even in Fast Non-Thinking!
+ * ============================================================================ */
+async function rasterAuditSvg(svgStr, vw, vh){
+  const W = 160, H = Math.max(80, Math.round(160 * (vh / Math.max(1, vw))));
+  const clean = svgStr.includes('xmlns=') ? svgStr : svgStr.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  const blob = new Blob([clean], {type:'image/svg+xml;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  try{
+    const img = await new Promise((res, rej)=>{
+      const im = new Image();
+      im.onload = ()=>res(im);
+      im.onerror = ()=>rej(new Error('SVG rasterize failed'));
+      im.src = url;
+    });
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d', {willReadFrequently:true});
+    ctx.fillStyle = '#0b0e14'; ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(img, 0, 0, W, H);
+    const px = ctx.getImageData(0, 0, W, H).data;
+    // Detect background from 4 corners
+    const cIdx = [0, (W-1)*4, ((H-1)*W)*4, ((H-1)*W + W - 1)*4];
+    let bgR=0, bgG=0, bgB=0;
+    for(const i of cIdx){ bgR += px[i]; bgG += px[i+1]; bgB += px[i+2]; }
+    bgR /= 4; bgG /= 4; bgB /= 4;
+    const zones = new Array(9).fill(0), zTot = new Array(9).fill(0);
+    let ink = 0, edges = 0, lumSum = 0;
+    const bins = new Set();
+    for(let y = 0; y < H; y++){
+      const zy = Math.min(2, Math.floor((y * 3) / H));
+      for(let x = 0; x < W; x++){
+        const zx = Math.min(2, Math.floor((x * 3) / W));
+        const z = zy * 3 + zx; zTot[z]++;
+        const i = (y * W + x) * 4;
+        const r = px[i], g = px[i+1], b = px[i+2];
+        const lum = 0.2126*r + 0.7152*g + 0.0722*b;
+        lumSum += lum;
+        const diff = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+        if(diff > 28){
+          ink++; zones[z]++;
+          bins.add(((r>>5)<<6)|((g>>5)<<3)|(b>>5));
+        }
+        if(x + 1 < W && y + 1 < H){
+          const ir = i + 4, id = i + W * 4;
+          const dr = Math.abs(r - px[ir]) + Math.abs(g - px[ir+1]) + Math.abs(b - px[ir+2]);
+          const dd = Math.abs(r - px[id]) + Math.abs(g - px[id+1]) + Math.abs(b - px[id+2]);
+          if(dr + dd > 55) edges++;
+        }
+      }
+    }
+    const zPct = zones.map((v, k)=>Math.round((v / Math.max(1, zTot[k])) * 100));
+    const inkPct = Math.round((ink / (W * H)) * 1000) / 10;
+    const edgePct = Math.round((edges / (W * H)) * 1000) / 10;
+    const meanLum = Math.round(lumSum / (W * H));
+    // Build compact 16x10 luminance+detail silhouette map so the model sees layout spatially
+    const cols = 16, rows = 10, ramp = ' .:-=+*#%@';
+    const grid = [];
+    for(let gy = 0; gy < rows; gy++){
+      let line = '';
+      for(let gx = 0; gx < cols; gx++){
+        const x0 = Math.floor(gx * W / cols), x1 = Math.floor((gx + 1) * W / cols);
+        const y0 = Math.floor(gy * H / rows), y1 = Math.floor((gy + 1) * H / rows);
+        let sum = 0, cnt = 0;
+        for(let y = y0; y < y1; y++){
+          for(let x = x0; x < x1; x++){
+            const i = (y * W + x) * 4;
+            const d = Math.abs(px[i]-bgR) + Math.abs(px[i+1]-bgG) + Math.abs(px[i+2]-bgB);
+            const lum = (0.2126*px[i] + 0.7152*px[i+1] + 0.0722*px[i+2]) / 255;
+            sum += d > 24 ? (0.35 + 0.65 * lum) : 0;
+            cnt++;
+          }
+        }
+        const v = Math.min(1, sum / Math.max(1, cnt));
+        line += ramp[Math.min(ramp.length - 1, Math.floor(v * ramp.length))];
+      }
+      grid.push(line);
+    }
+    return { ok:true, inkPct, edgePct, meanLum, colorBins: bins.size, zPct, grid };
+  }catch(e){
+    return { ok:false, err: e.message };
+  }finally{
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function inspectRenderedSvg(rawText){
+  const closed = /<\/svg>/i.test(rawText);
+  const svgStr = extractProgressiveSvg(rawText);
+  if(!svgStr) return { ok:false, closed:false, issues:['No <svg> element found in output.'], summary:'No SVG detected', promptBlock:'No valid <svg> was produced. Output a complete standalone <svg viewBox="0 0 800 600" xmlns="http://www.w3.org/2000/svg">...</svg>.' };
+
+  const parser = new DOMParser();
+  const parsed = parser.parseFromString(svgStr, 'image/svg+xml');
+  const pe = parsed.querySelector('parsererror');
+  const sl = document.getElementById('svg-live');
+  const svg = sl.querySelector('svg');
+
+  const ids = new Set();
+  const brokenRefs = new Set();
+  if(svg){
+    svg.querySelectorAll('[id]').forEach(el=>ids.add(el.getAttribute('id')));
+    const refRe = /url\(#([^)]+)\)/g;
+    let rm;
+    while((rm = refRe.exec(svgStr)) !== null){
+      if(!ids.has(rm[1])) brokenRefs.add(rm[1]);
+    }
+  }
+  const shapes = svg ? svg.querySelectorAll('path,circle,ellipse,rect,polygon,polyline,line,text') : [];
+  const grads = svg ? svg.querySelectorAll('linearGradient,radialGradient') : [];
+  const filters = svg ? svg.querySelectorAll('filter') : [];
+  const texts = svg ? Array.from(svg.querySelectorAll('text')) : [];
+
+  let vw = 800, vh = 600, covPct = 0, cxOff = 0, cyOff = 0;
+  let clippedCount = 0, clippedSamples = [], overlapTexts = 0;
+  if(svg){
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    if(vb && vb.width > 0 && vb.height > 0){ vw = vb.width; vh = vb.height; }
+    try{
+      const bb = svg.getBBox();
+      covPct = Math.min(100, Math.round((bb.width * bb.height) / (vw * vh) * 1000) / 10);
+      cxOff = Math.round((bb.x + bb.width / 2) - vw / 2);
+      cyOff = Math.round((bb.y + bb.height / 2) - vh / 2);
+    }catch(e){}
+    const maxCheck = Math.min(shapes.length, 300);
+    for(let i = 0; i < maxCheck; i++){
+      const el = shapes[i];
+      if(el.closest('defs,clipPath,mask')) continue;
+      try{
+        const b = el.getBBox();
+        if(b.width === 0 && b.height === 0) continue;
+        if(b.x < -vw*0.08 || b.y < -vh*0.08 || (b.x + b.width) > vw*1.08 || (b.y + b.height) > vh*1.08){
+          clippedCount++;
+          if(clippedSamples.length < 3){
+            clippedSamples.push('<'+el.tagName+' bbox=('+Math.round(b.x)+','+Math.round(b.y)+','+Math.round(b.width)+'x'+Math.round(b.height)+')>');
+          }
+        }
+      }catch(e){}
+    }
+    const tBoxes = [];
+    for(const t of texts){
+      try{ const b = t.getBBox(); if(b.width > 0 && b.height > 0) tBoxes.push(b); }catch(e){}
+    }
+    for(let i = 0; i < tBoxes.length; i++){
+      for(let j = i + 1; j < tBoxes.length; j++){
+        const a = tBoxes[i], b = tBoxes[j];
+        if(a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y) overlapTexts++;
+      }
+    }
+  }
+
+  const px = await rasterAuditSvg(svgStr, vw, vh);
+  const issues = [];
+  if(!closed) issues.push('SVG was truncated before closing </svg>; tighten redundant paths so it closes cleanly.');
+  if(pe) issues.push('XML parse error: ' + pe.textContent.replace(/\s+/g,' ').slice(0,140));
+  if(brokenRefs.size > 0) issues.push('Broken url(#id) references missing from <defs>: ' + Array.from(brokenRefs).slice(0,6).join(', '));
+  if(shapes.length < 35) issues.push('Sparse geometry: only ' + shapes.length + ' primitives; add finer mechanical/architectural details, secondary accents, highlights, and depth layers.');
+  if(grads.length < 4) issues.push('Flat shading: only ' + grads.length + ' gradients; add metallic/atmospheric linearGradient & radialGradient lighting.');
+  if(filters.length < 1) issues.push('No SVG filters; add subtle drop-shadow or specular glow <filter> for layered depth.');
+  if(covPct > 0 && covPct < 55) issues.push('Subject under-fills canvas (' + covPct + '% bbox coverage); scale and frame it cleanly across the ' + vw + 'x' + vh + ' viewBox.');
+  if(Math.abs(cxOff) > vw * 0.12 || Math.abs(cyOff) > vh * 0.12) issues.push('Off-center composition (center offset dx=' + cxOff + 'px, dy=' + cyOff + 'px from ' + (vw/2) + ',' + (vh/2) + ').');
+  if(clippedCount > 0) issues.push(clippedCount + ' elements extend outside viewBox bounds (' + clippedSamples.join(', ') + '); bring them inside 0..' + vw + ' x 0..' + vh + '.');
+  if(overlapTexts > 0) issues.push(overlapTexts + ' overlapping <text> labels detected; space out or refine typography placement.');
+  if(px.ok){
+    if(px.inkPct < 18) issues.push('Canvas is mostly empty (' + px.inkPct + '% non-background pixels); fill out the composition and background atmosphere.');
+    if(px.edgePct < 6) issues.push('Low visual detail/edge density (' + px.edgePct + '% edge pixels — looks blocky/flat); replace large empty shapes with intricate layered sub-components, bevels, and crisp strokes.');
+    if(px.colorBins < 10) issues.push('Narrow color/tone range (' + px.colorBins + ' color bins); enrich highlights, shadows, and focal contrast.');
+    if(px.meanLum < 22) issues.push('Overall render is very dark (mean luminance ' + px.meanLum + '/255); boost rim lighting, specular highlights, and key-light contrast.');
+    const zNames = ['TL','TC','TR','ML','MC','MR','BL','BC','BR'];
+    const emptyZ = zNames.filter((_, k)=>px.zPct[k] < 6);
+    if(emptyZ.length >= 4) issues.push('Large empty regions in zones: ' + emptyZ.join(', ') + ' (3x3 ink%: ' + px.zPct.join('/') + ').');
+  }
+
+  const lines = [
+    'Geometry: ' + shapes.length + ' shapes · ' + grads.length + ' gradients · ' + filters.length + ' filters · bbox ' + covPct + '% (offset ' + cxOff + ',' + cyOff + 'px)',
+  ];
+  if(px.ok){
+    lines.push('Pixels  : ink ' + px.inkPct + '% · edge-detail ' + px.edgePct + '% · luminance ' + px.meanLum + '/255 · ' + px.colorBins + ' tone bins');
+    lines.push('3x3 ink%: [' + px.zPct.slice(0,3).join(',') + '] / [' + px.zPct.slice(3,6).join(',') + '] / [' + px.zPct.slice(6,9).join(',') + ']');
+    lines.push('Rendered 16x10 visual silhouette map (.=bg @=bright):');
+    px.grid.forEach(r=>lines.push('  |' + r + '|'));
+  }
+  if(issues.length){
+    lines.push('Issues detected (' + issues.length + '):');
+    issues.forEach((it, idx)=>lines.push('  ' + (idx + 1) + '. ' + it));
+  } else {
+    lines.push('No structural defects detected — ready for visual polish pass.');
+  }
+  const summary = shapes.length + ' shapes · ' + (px.ok ? (px.inkPct + '% ink · ' + px.edgePct + '% detail') : (covPct + '% cov')) + (issues.length ? (' · ' + issues.length + ' fixes') : ' · clean');
+  const promptBlock = lines.join('\n');
+  return { ok: !pe && shapes.length > 0, closed, issues, summary, promptBlock };
+}
+
+/* ============================================================================
+ * Streaming Transport with Exact Server-Side Rolling Speed & Zero-Jank Buffering
+ * ============================================================================ */
+async function streamChatCompletions(messages, onDelta, onStats, extraOpts){
+  stopGen();
+  abortCtrl = new AbortController();
+  const opts = Object.assign(getGenOpts(), extraOpts || {});
+  document.getElementById('hud-dec').textContent = '--';
+  document.getElementById('hud-pre').textContent = '...';
+  document.getElementById('hud-tok').textContent = '0';
+
+  let tokCount = 0, firstTokTs = 0, gotLiveStats = false;
+  let finishReason = null;
+  const headers=authHeaders();
+  modelBadge.textContent='Starting…';
+  const resp = await fetch('/v1/chat/completions', {
+    method:'POST', headers, signal:abortCtrl.signal,
+    body: JSON.stringify({ model:modelSelect.value, messages, stream:true, ...opts })
+  }).catch(e=>{modelBadge.textContent='Stopped';throw e});
+  if(!resp.ok){
+    modelBadge.textContent='HTTP '+resp.status;
+    throw new Error((await resp.json()).error?.message||modelBadge.textContent);
+  }
+  modelBadge.textContent='Ready';
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  while(true){
+    const {value, done} = await reader.read();
+    if(done) break;
+    buf += dec.decode(value, {stream:true});
+    let nl;
+    while((nl = buf.indexOf('\n')) !== -1){
+      const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+      if(!line.startsWith('data:')) continue;
+      const payload = line.slice(5).trim();
+      if(payload === '[DONE]') continue;
+      let obj; try{ obj = JSON.parse(payload); }catch(e){ continue; }
+      const ch = obj.choices && obj.choices[0];
+      if(ch && ch.finish_reason) finishReason = ch.finish_reason;
+      if(obj.mlx_asm_live){
+        gotLiveStats = true;
+        const lv = obj.mlx_asm_live;
+        document.getElementById('hud-tok').textContent = lv.n_gen;
+        if(lv.tps > 0) document.getElementById('hud-dec').textContent = lv.tps.toFixed(1);
+      }
+      if(ch && ch.delta){
+        const rc = ch.delta.reasoning_content || '';
+        const ct = ch.delta.content || '';
+        if(rc || ct){
+          tokCount++;
+          if(!firstTokTs) firstTokTs = performance.now();
+          if(!gotLiveStats){
+            const dt = Math.max(0.001, (performance.now() - firstTokTs) / 1000);
+            document.getElementById('hud-tok').textContent = tokCount;
+            if(tokCount > 2) document.getElementById('hud-dec').textContent = ((tokCount-1)/dt).toFixed(1);
+          }
+          onDelta(rc, ct, tokCount);
+        }
+      }
+      if(obj.timings && obj.usage){
+        const s=obj.timings;
+        obj.mlx_asm_stats={gen_tokens:obj.usage.completion_tokens,prompt_tokens:obj.usage.prompt_tokens,
+          decode_tps:s.predicted_per_second||0,prefill_tps:s.prompt_per_second||0,cached_tokens:s.cache_n||0};
+      }
+      if(obj.mlx_asm_stats){
+        const s = obj.mlx_asm_stats;
+        document.getElementById('hud-dec').textContent = s.decode_tps.toFixed(1);
+        document.getElementById('hud-pre').textContent = s.prefill_tps.toFixed(0);
+        document.getElementById('hud-tok').textContent = s.gen_tokens;
+        if(onStats) onStats(s);
+      }
+    }
+  }
+  abortCtrl = null;
+  return { finishReason };
+}
+
+/* Zero-jank rAF-batched text appender (avoids rewriting 40KB textContent 200x/sec) */
+function makeBatchWriter(el, onFlush){
+  let node = document.createTextNode('');
+  el.textContent = '';
+  el.appendChild(node);
+  let pending = '', scheduled = false;
+  return {
+    push(str){
+      pending += str;
+      if(!scheduled){
+        scheduled = true;
+        requestAnimationFrame(()=>{
+          scheduled = false;
+          if(!pending) return;
+          node.appendData(pending);
+          pending = '';
+          el.scrollTop = el.scrollHeight;
+          if(onFlush) onFlush();
+        });
+      }
+    },
+    flush(){
+      if(pending){ node.appendData(pending); pending = ''; el.scrollTop = el.scrollHeight; if(onFlush) onFlush(); }
+    }
+  };
+}
+
+const SVG_SYS = 'You are an elite SVG & HTML visual artist. Output a single rich, clean, self-contained <svg viewBox="0 0 800 600" xmlns="http://www.w3.org/2000/svg">...</svg> (or full <!DOCTYPE html> if asked for interactive HTML/JS). Use layered gradients, lighting, shadows, and crisp vector paths that fill the frame cleanly. Start immediately with the code and keep commentary minimal.';
+
+async function runSingleSvgTurn(msgs, passLabel, isFreshCanvas){
+  const codeEl = document.getElementById('svg-code');
+  const thWrap = document.getElementById('svg-think-wrap');
+  const thEl = document.getElementById('svg-think');
+  const sl = document.getElementById('svg-live');
+  const hl = document.getElementById('html-live');
+  thWrap.style.display = 'none';
+  thEl.classList.remove('collapsed');
+  if(isFreshCanvas){
+    hl.style.display = 'none';
+    sl.style.display = 'flex';
+    sl.innerHTML = '<div class="empty-stage"><span class="pulse"></span> ' + passLabel + '...</div>';
+    setStageBadge(passLabel + '...', 'live');
+  } else {
+    setStageBadge(passLabel + '...', 'live');
+  }
+
+  let fullC = '', fullT = '', collapsedThink = false, lastStats = null;
+  const thWriter = makeBatchWriter(thEl, ()=>{
+    document.getElementById('svg-think-title').textContent = 'Thinking (' + fullT.length + ' chars)...';
+  });
+  const codeWriter = makeBatchWriter(codeEl, null);
+
+  const res = await streamChatCompletions(msgs, (rc, ct)=>{
+    if(rc){
+      if(thWrap.style.display === 'none'){
+        thWrap.style.display = 'block';
+        setStageBadge(passLabel + ': Thinking...', 'warn');
+      }
+      fullT += rc;
+      thWriter.push(rc);
+    }
+    if(ct){
+      if(fullT && !collapsedThink){
+        collapsedThink = true;
+        thWriter.flush();
+        thEl.classList.add('collapsed');
+        document.getElementById('svg-think-title').textContent = 'Thought (' + fullT.length + ' chars)';
+      }
+      fullC += ct;
+      codeWriter.push(ct);
+      scheduleRender(fullC);
+    }
+  }, (st)=>{
+    lastStats = st;
+    document.getElementById('svg-status').textContent =
+      passLabel + ' · ' + st.gen_tokens + ' tok · ' + st.decode_tps.toFixed(1) + ' t/s' +
+      (st.cached_tokens ? ' · ' + st.cached_tokens + ' cached' : '');
+  }, {presence_penalty: 0.0});
+
+  thWriter.flush();
+  codeWriter.flush();
+
+  if(!fullC && fullT){
+    setStageBadge('Hit MaxTok while thinking', 'warn');
+    if(isFreshCanvas){
+      sl.innerHTML = '<div class="empty-stage"><b>Exhausted MaxTok inside &lt;think&gt;</b> (' + fullT.length.toLocaleString() + ' chars).<br/><br/>Increase <b>MaxTok</b> (e.g. 32768+), or switch to <b>Fast Non-Thinking</b> or <b>Low Effort</b> with <b>2 Passes (Look &amp; Fix)</b>.</div>';
+    }
+  } else if(fullC){
+    renderLiveArtwork(fullC, true);
+  }
+  return { fullC, fullT, stats: lastStats, finishReason: res.finishReason };
+}
+
+function buildAdjustPrompt(audit, userNote){
+  const focus = userNote ? ('User adjustment request: ' + userNote + '\n\n') : '';
+  return focus +
+    'Visual & pixel inspection of your rendered SVG:\n' + audit.promptBlock + '\n\n' +
+    'Look closely at the spatial silhouette map, zone ink coverage, and every issue above. ' +
+    'Keep what works, fix every layout/overlap/clipping/detail flaw, sharpen layering, lighting, and precision, ' +
+    'and output the complete improved standalone <svg viewBox="0 0 800 600" xmlns="http://www.w3.org/2000/svg">...</svg> now.';
+}
+
+async function runSvg(){
+  const inp = document.getElementById('svg-prompt');
+  const p = inp.value.trim(); if(!p) return;
+  const refine = document.getElementById('svg-refine').checked && svgHistory.length > 0;
+  const totalPasses = refine ? 1 : (parseInt(document.getElementById('svg-passes').value, 10) || 1);
+
+  document.getElementById('svg-go').style.display = 'none';
+  document.getElementById('svg-stop').style.display = 'inline-flex';
+  document.getElementById('svg-fix-btn').disabled = true;
+  if(!refine){
+    svgPasses = []; activePassIdx = -1;
+    document.getElementById('svg-audit-wrap').style.display = 'none';
+    renderPassTabs();
+  }
+
+  let msgs = refine ? [...svgHistory, {role:'user', content:p}] : [{role:'system', content:SVG_SYS}, {role:'user', content:p}];
+
+  try{
+    for(let pass = 1; pass <= totalPasses; pass++){
+      const passNum = svgPasses.length + 1;
+      const label = totalPasses > 1 ? ('Pass ' + pass + '/' + totalPasses) : ('Pass ' + passNum);
+      document.getElementById('svg-status').innerHTML = '<span class="pulse"></span> ' + label + ' streaming...';
+
+      const turn = await runSingleSvgTurn(msgs, label, !refine && pass === 1);
+      if(!turn.fullC) break;
+
+      msgs = [...msgs, {role:'assistant', content:turn.fullC}];
+      svgHistory = msgs;
+
+      let audit = null;
+      if(lastRenderKind === 'svg'){
+        setStageBadge('Inspecting Pass ' + passNum + '...', 'live');
+        audit = await inspectRenderedSvg(turn.fullC);
+        document.getElementById('svg-audit-wrap').style.display = 'block';
+        document.getElementById('svg-audit-title').textContent = 'Visual Inspection (Pass ' + passNum + '): ' + audit.summary;
+        document.getElementById('svg-audit').textContent = audit.promptBlock;
+      }
+
+      svgPasses.push({
+        code: turn.fullC,
+        auditTitle: audit ? ('Visual Inspection (Pass ' + passNum + '): ' + audit.summary) : '',
+        auditText: audit ? audit.promptBlock : ''
+      });
+      activePassIdx = svgPasses.length - 1;
+      renderPassTabs();
+
+      if(pass < totalPasses && lastRenderKind === 'svg' && audit){
+        msgs = [...msgs, {role:'user', content: buildAdjustPrompt(audit, '')}];
+      } else {
+        setStageBadge(lastRenderKind === 'html' ? 'Live HTML Ready' : ('SVG Ready (Pass ' + passNum + ')'), 'ok');
+      }
+    }
+    if(svgHistory.length > 0 && lastRenderKind === 'svg') document.getElementById('svg-fix-btn').disabled = false;
+  }catch(e){
+    if(e.name !== 'AbortError'){
+      document.getElementById('svg-status').textContent = 'Error: ' + e.message;
+      setStageBadge('Error', 'warn');
+    } else {
+      if(lastSvgRaw) renderLiveArtwork(lastSvgRaw, true);
+      document.getElementById('svg-status').textContent = 'Stopped';
+      setStageBadge('Stopped', 'warn');
+      if(svgHistory.length > 0 && lastRenderKind === 'svg') document.getElementById('svg-fix-btn').disabled = false;
+    }
+  }finally{
+    document.getElementById('svg-go').style.display = 'inline-flex';
+    document.getElementById('svg-stop').style.display = 'none';
+  }
+}
+
+async function inspectAndAdjustNow(){
+  if(!lastSvgRaw || lastRenderKind !== 'svg') return;
+  const userNote = document.getElementById('svg-prompt').value.trim();
+  const basePrompt = svgHistory.length >= 2 ? svgHistory[1].content : '';
+  const extraNote = (userNote && userNote !== basePrompt) ? userNote : '';
+
+  document.getElementById('svg-go').style.display = 'none';
+  document.getElementById('svg-stop').style.display = 'inline-flex';
+  document.getElementById('svg-fix-btn').disabled = true;
+
+  try{
+    setStageBadge('Inspecting SVG...', 'live');
+    const audit = await inspectRenderedSvg(lastSvgRaw);
+    const prevPassNum = Math.max(1, svgPasses.length);
+    document.getElementById('svg-audit-wrap').style.display = 'block';
+    document.getElementById('svg-audit-title').textContent = 'Visual Inspection (Pass ' + prevPassNum + '): ' + audit.summary;
+    document.getElementById('svg-audit').textContent = audit.promptBlock;
+
+    const baseHist = svgHistory.length ? svgHistory : [{role:'system', content:SVG_SYS}, {role:'assistant', content:lastSvgRaw}];
+    const msgs = [...baseHist, {role:'user', content: buildAdjustPrompt(audit, extraNote)}];
+    const passNum = svgPasses.length + 1;
+    document.getElementById('svg-status').innerHTML = '<span class="pulse"></span> Adjusting (Pass ' + passNum + ')...';
+
+    const turn = await runSingleSvgTurn(msgs, 'Adjust Pass ' + passNum, false);
+    if(turn.fullC){
+      svgHistory = [...msgs, {role:'assistant', content:turn.fullC}];
+      const postAudit = await inspectRenderedSvg(turn.fullC);
+      document.getElementById('svg-audit-title').textContent = 'Visual Inspection (Pass ' + passNum + '): ' + postAudit.summary;
+      document.getElementById('svg-audit').textContent = postAudit.promptBlock;
+      svgPasses.push({
+        code: turn.fullC,
+        auditTitle: 'Visual Inspection (Pass ' + passNum + '): ' + postAudit.summary,
+        auditText: postAudit.promptBlock
+      });
+      activePassIdx = svgPasses.length - 1;
+      renderPassTabs();
+      setStageBadge('SVG Adjusted (Pass ' + passNum + ')', 'ok');
+    }
+  }catch(e){
+    if(e.name !== 'AbortError') document.getElementById('svg-status').textContent = 'Error: ' + e.message;
+    else document.getElementById('svg-status').textContent = 'Stopped';
+  }finally{
+    document.getElementById('svg-go').style.display = 'inline-flex';
+    document.getElementById('svg-stop').style.display = 'none';
+    if(lastSvgRaw && lastRenderKind === 'svg') document.getElementById('svg-fix-btn').disabled = false;
+  }
+}
+
+/* --- Multi-Turn Chat --- */
+function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function renderMd(md){
+  let h = escHtml(md);
+  h = h.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
+  h = h.replace(/`([^`]+)`/g, '<code>$1</code>');
+  h = h.replace(/^### (.*)$/gm, '<h3>$1</h3>').replace(/^## (.*)$/gm, '<h2>$1</h2>').replace(/^# (.*)$/gm, '<h1>$1</h1>');
+  h = h.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*]+)\*/g, '<i>$1</i>');
+  h = h.replace(/\n/g, '<br>');
+  return h;
+}
+function autoGrow(el){ el.style.height='auto'; el.style.height=Math.min(160,el.scrollHeight)+'px'; }
+function chatKey(e){ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendChat(); } }
+function clearChat(){ stopGen(); chatHistory = []; document.getElementById('chat-log').innerHTML = ''; document.getElementById('chat-ctx-badge').textContent = '0 / '+contextSize()+' ctx'; }
+function openInStudio(raw){
+  switchTab('svg');
+  document.getElementById('svg-code').textContent = raw;
+  renderLiveArtwork(raw, true);
+  svgPasses = [{code: raw, auditTitle: '', auditText: ''}];
+  activePassIdx = 0; renderPassTabs();
+  document.getElementById('svg-fix-btn').disabled = (lastRenderKind !== 'svg');
+}
+async function sendChat(){
+  if(!keyField.value.trim()){keyField.focus();return;}
+  const ta = document.getElementById('chat-in');
+  const txt = ta.value.trim(); if(!txt) return;
+  ta.value = ''; autoGrow(ta);
+  const log = document.getElementById('chat-log');
+  const uEl = document.createElement('div'); uEl.className = 'msg user';
+  uEl.innerHTML = '<div class="bubble">'+escHtml(txt)+'</div>';
+  log.appendChild(uEl);
+  chatHistory.push({role:'user', content:txt});
+  const aEl = document.createElement('div'); aEl.className = 'msg assistant';
+  aEl.innerHTML = '<div class="bubble"><details class="chat-think" style="display:none" open><summary>Thinking...</summary><pre></pre></details><div class="md"></div><div class="inline-svg-card" style="display:none"></div></div><div class="msg-meta"></div>';
+  log.appendChild(aEl); log.scrollTop = log.scrollHeight;
+  const thDet = aEl.querySelector('.chat-think'), thSum = aEl.querySelector('summary'), thPre = aEl.querySelector('.chat-think pre');
+  const mdDiv = aEl.querySelector('.md'), svgCard = aEl.querySelector('.inline-svg-card'), metaDiv = aEl.querySelector('.msg-meta');
+  document.getElementById('chat-send').style.display = 'none';
+  document.getElementById('chat-stop').style.display = 'inline-flex';
+  const sys = document.getElementById('chat-sys').value.trim();
+  const msgs = sys ? [{role:'system', content:sys}, ...chatHistory] : [...chatHistory];
+  let fullC = '', fullT = '', closedT = false, mdRaf = false;
+  const thWriter = makeBatchWriter(thPre, ()=>{ thSum.textContent = 'Thinking ('+fullT.length+' chars)...'; });
+  try{
+    await streamChatCompletions(msgs, (rc, ct)=>{
+      if(rc){ thDet.style.display='block'; fullT += rc; thWriter.push(rc); }
+      if(ct){
+        if(fullT && !closedT){ closedT = true; thWriter.flush(); thDet.open = false; thSum.textContent = 'Thought ('+fullT.length+' chars)'; }
+        fullC += ct;
+        if(!mdRaf){
+          mdRaf = true;
+          requestAnimationFrame(()=>{
+            mdRaf = false;
+            mdDiv.innerHTML = renderMd(fullC);
+            const pSvg = extractProgressiveSvg(fullC);
+            if(pSvg){ svgCard.style.display='flex'; showSvg(svgCard,pSvg); }
+            log.scrollTop = log.scrollHeight;
+          });
+        }
+      }
+    }, (st)=>{
+      const totCtx = st.prompt_tokens + st.gen_tokens;
+      document.getElementById('chat-ctx-badge').textContent = totCtx.toLocaleString()+' / '+contextSize()+' ctx';
+      metaDiv.textContent = st.gen_tokens+' tok · '+st.decode_tps.toFixed(1)+' tok/s · prefill '+st.prefill_tps.toFixed(0)+' tok/s'+(st.cached_tokens?' · '+st.cached_tokens+' cached':'');
+    });
+    thWriter.flush();
+    mdDiv.innerHTML = renderMd(fullC);
+    if(extractProgressiveSvg(fullC) || extractHtmlDoc(fullC)){
+      const pSvg = extractProgressiveSvg(fullC);
+      if(pSvg){ svgCard.style.display='flex'; showSvg(svgCard,pSvg); }
+      const b = document.createElement('button'); b.className='btn ghost'; b.textContent='Open in Live SVG Studio';
+      b.onclick = ()=>openInStudio(fullC); svgCard.style.display='flex'; svgCard.appendChild(b);
+    }
+    chatHistory.push({role:'assistant', content:fullC, ...(fullT ? {reasoning_content:fullT} : {})});
+  }catch(e){
+    if(e.name !== 'AbortError') mdDiv.innerHTML += '<p style="color:var(--red)">Error: '+escHtml(e.message)+'</p>';
+    if(fullC) chatHistory.push({role:'assistant', content:fullC});
+    else if(chatHistory.at(-1)?.role==='user')chatHistory.pop();
+  }finally{
+    document.getElementById('chat-send').style.display = 'inline-flex';
+    document.getElementById('chat-stop').style.display = 'none';
+  }
+}
+</script>
+</body>
+</html>

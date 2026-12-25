@@ -1,0 +1,449 @@
+--- base/bench/nano_mtp.inc
++++ tree/bench/nano_mtp.inc
+@@ -115,6 +115,7 @@
+ #include "nano_mtp_index.inc"
+ #include "nano_fork_select.inc"
+ #include "nano_fork_high.inc"
++#include "nano_yield957.inc"
+ static unsigned mtpBatch,mtpChecked,mtpCheckStart;
+ static Ref mtpAudit,mtpAuditKeys;
+ static unsigned mtpIndexed;
+@@ -171,6 +172,11 @@
+             j+=rows;
+         }
+         if(!mtpAudit.b) start=pos-1;
++    }
++    if(propose && yieldActive){
++        require(fork && mtpBatch && !mtpAudit.b,"NANO_YIELD needs the batched fork without audit");
++        yieldEncodeRows(enc,pos);
++        return;
+     }
+     unsigned end=propose?pos+2-fork:pos-1;
+     require(mtpLong || end<=2048,"MTP attention needs index keys");
+--- base/bench/nano_mtp_only_test.m
++++ tree/bench/nano_mtp_only_test.m
+@@ -65,6 +65,11 @@
+ }
+ - (void)dispatchThreadgroups:(MTLSize)a threadsPerThreadgroup:(MTLSize)g { [self run:a group:g kind:"groups"]; }
+ - (void)dispatchThreads:(MTLSize)a threadsPerThreadgroup:(MTLSize)g { [self run:a group:g kind:"threads"]; }
++- (void)dispatchThreadgroupsWithIndirectBuffer:(FakeBuffer *)b indirectBufferOffset:(NSUInteger)off threadsPerThreadgroup:(MTLSize)g {
++    require(b && b->contents==(char *)yieldWords && off%12==4*YIELD_ARGS%12 && off>=4*YIELD_ARGS && off<4*(YIELD_ARGS+288),"indirect arguments");
++    unsigned k=(off/4-YIELD_ARGS)/3;
++    [self run:MTLSizeMake(yieldWords[64+k],1,1) group:g kind:k<48?"second":"third"];
++}
+ - (void)endEncoding { [cmd->lines addObject:@"end"]; }
+ @end
+ // Token at a position: repetitive stretches trigger the suffix copy path.
+--- base/bench/nano_mtp_rows_test.m
++++ tree/bench/nano_mtp_rows_test.m
+@@ -37,6 +37,10 @@
+ }
+ - (void)memoryBarrierWithScope:(NSUInteger)s { put(3,s,0,0,0,0,0); }
+ - (void)dispatchThreadgroups:(MTLSize)a threadsPerThreadgroup:(MTLSize)g { if(quiet) return;sizes(4,&a,&g);trash(); }
++- (void)dispatchThreadgroupsWithIndirectBuffer:(id)b indirectBufferOffset:(NSUInteger)o threadsPerThreadgroup:(MTLSize)g {
++    if(quiet) return;
++    MTLSize a=MTLSizeMake((uintptr_t)b,o,0);sizes(6,&a,&g);trash();
++}
+ - (void)dispatchThreads:(MTLSize)a threadsPerThreadgroup:(MTLSize)g { if(quiet) return;sizes(5,&a,&g);trash(); }
+ @end
+ static unsigned nativeCalls,cCalls;
+@@ -94,9 +98,11 @@
+     int32_t *first=ids;
+     for(unsigned t=0;t<=CTX;t++){ids[t]=rnd(262144);other[t]=rnd(262144);}
+     if(!strcmp(part,"time")){timing(enc);exit(0);}
+-    unsigned id=0,parts=1,cases=0,rowsSeen=0,chunks=0,wraps=0,sparse=0,kinds[4]={0};
++    unsigned id=0,parts=1,cases=0,rowsSeen=0,chunks=0,wraps=0,sparse=0,shaped=0,kinds[4]={0};
+     sscanf(part,"%u/%u",&id,&parts);seed+=id*1000003ULL;
+     static Msg logs[2][LOG_MAX];
++    static unsigned table[YIELD_WORDS];
++    require(yieldMask==3,"set NANO_YIELD=3");
+     argBytes=mtpParams.b.length;metaBytes=mtpIndexParams[0].b.length;
+     char *want=malloc(argBytes),*meta=malloc(3*metaBytes);
+     const unsigned edge[]={1,2,3,127,128,129,1023,1024,1025,2046,2047,2048,2049,2050,3071,4096,CTX-3,CTX-2,CTX-1,CTX};
+@@ -106,18 +112,19 @@
+         unsigned pos=c<EDGES*8?edge[c%EDGES]:1+rnd(c%3?6000:CTX),most=MIN(pos,mtpCapacity);
+         unsigned rows=c%7==0?1+rnd(most):c%7==1?most:MIN(most,1+rnd(c%7==2?20:4));
+         int propose=c%5!=4 && pos<=CTX-3; // mtpPropose needs three positions
+-        mtpLong=pos+1<=2048 && rnd(3)==0?0:1;
++        mtpLong=pos+2<=2048 && rnd(3)==0?0:1;
+         unsigned kind=rnd(4);kinds[kind]++;
+         config(kind==1?1+rnd(3):kind==3?rnd(4):0,kind==2,kind==3?1+rnd(256):0);
++        yieldActive=c%2;shaped+=yieldActive && propose;yieldBind();
+         ids=rnd(2)?other:first;
+         unsigned start=pos-rows,synced[2],count[2];
+         for(unsigned v=0;v<2;v++){
+             memset(logs[v],0,sizeof logs[v]);
+             if(v){quiet=1;mtpSynced=start;nativeMtpRows(enc,pos,propose);quiet=0;} // refreshes the table for the guard
+-            clear();
++            clear();memset(yieldWords,0xa5,YIELD_WORDS*4);
+             logNow=logs[v];logCount=0;mtpSynced=start;
+             if(!v) mtpEncodeRows(enc,pos,propose);
+-            else if(c%2) nativeMtpRows(enc,pos,propose);
++            else if(c/2%2) nativeMtpRows(enc,pos,propose);
+             else { // the same call with register sentinels
+                 uint64_t bad=1;
+                 mtpRows.synced=start;
+@@ -125,7 +132,7 @@
+                 require(!bad,"callee-saved register or stack changed");
+             }
+             synced[v]=mtpSynced;count[v]=logCount;logNow=NULL;
+-            if(!v){memcpy(want,mtpArgs,argBytes);for(unsigned j=0;j<3;j++) memcpy(meta+j*metaBytes,mtpIndexWords[j],metaBytes);}
++            if(!v){memcpy(table,yieldWords,sizeof table);memcpy(want,mtpArgs,argBytes);for(unsigned j=0;j<3;j++) memcpy(meta+j*metaBytes,mtpIndexWords[j],metaBytes);}
+         }
+         if(count[0]!=count[1] || memcmp(logs[0],logs[1],sizeof *logs)){
+             unsigned k=0;
+@@ -136,10 +143,12 @@
+         }
+         require(synced[0]==synced[1],"synced position differs");
+         require(!memcmp(want,mtpArgs,argBytes),"draft arguments differ");
++        require(!memcmp(table,yieldWords,sizeof table),"group counts differ");
+         for(unsigned j=0;j<3;j++) require(!memcmp(meta+j*metaBytes,mtpIndexWords[j],metaBytes),"index words differ");
+         cases++;rowsSeen+=rows;chunks+=rows>129;wraps+=start/mtpCapacity!=(pos-1)/mtpCapacity;sparse+=propose && pos>=2048;
+     }
+-    require(chunks && wraps && sparse && kinds[0] && kinds[1] && kinds[2] && kinds[3],"weak case mix");
++    require(chunks && wraps && sparse && shaped && kinds[0] && kinds[1] && kinds[2] && kinds[3],"weak case mix");
++    yieldActive=0;yieldBind();
+     // Rejected before a single message.
+     logNow=logs[0];logCount=0;mtpRows.ids=first;
+     struct { unsigned synced,pos,keys;int propose,want; } bad[]={{5,5,1,1,-1},{6,5,1,0,-1},{0,mtpCapacity+1,1,1,-1},{2046,2048,0,1,-2},{2047,2050,0,0,-2},
+@@ -150,7 +159,7 @@
+     }
+     mtpRows.synced=2047;mtpRows.keys=0; // the last flush that needs no keys
+     require(nano_mtp_rows(enc,&mtpRows,2049,0)==2048 && logCount,"valid flush refused");
+-    printf("%u cases exact (%u rows; %u over one batch, %u across the ring end, %u sparse; plain %u, CDF %u, traced %u, high %u)\n",
+-           cases,rowsSeen,chunks,wraps,sparse,kinds[0],kinds[1],kinds[2],kinds[3]);
++    printf("%u cases exact (%u rows; %u over one batch, %u across the ring end, %u sparse, %u shaped; plain %u, CDF %u, traced %u, high %u)\n",
++           cases,rowsSeen,chunks,wraps,sparse,shaped,kinds[0],kinds[1],kinds[2],kinds[3]);
+     exit(0);
+ }
+--- base/src/aarch64/nano_generate.S
++++ tree/src/aarch64/nano_generate.S
+@@ -202,6 +202,8 @@
+     mov w1,w28
+     bl _nano_mtp_accept
+     cbz w0,Lgen_error
++    mov w0,w28
++    bl _nano_yield_count
+ #endif
+ Lgen_emit:
+     add w21,w27,w28
+--- base/src/aarch64/nano_mtp_rows.S
++++ tree/src/aarch64/nano_mtp_rows.S
+@@ -13,6 +13,7 @@
+ // x19 encoder, x20 c, w21 pos, w22 row, w23 end, w24 rows, w25 at,
+ // x26 step or tile rows, x27 mtpBody.steps, w28 tiles.
+ // Frame: 0 buffers[8], 64 offsets[8], 128 size, 152 group size (24 bytes each),
++// 240 group counts of an indirect pass or 0, 248 offset of its next arguments.
+ // 176 pipeline, 184 argument count, 192 lr of a leaf call, 200 lr of Lrows_index,
+ // 208 {buffer,offset} of x for index keys, 224 parameter offset of the row.
+ #define C_BODY      0
+@@ -48,5 +49,10 @@
+ #define C_LONG      452
+ #define C_PLAIN     456
+ #define C_HIGH      460
++#define C_SHAPES    464
++#define C_YIELD     488
++#define C_YWORDS    496
++#define C_THIRD     504
++#define C_THIRDW    528
+ #define STEP        224
+ #define ARG(s,a)    ((s)*STEP+32+(a)*24)
+@@ -106,6 +112,10 @@
+     cmp     w3, #0
+     mov     w11, #-1
+     csinc   w11, w11, wzr, eq           // end = propose ? pos+1 : pos-1
++    ldr     x12, [x1, #C_SHAPES]
++    cmp     x12, #0
++    ccmp    w3, #0, #4, ne
++    cinc    w11, w11, ne                // a third pass
+     add     w11, w2, w11
+     ldr     w9, [x1, #C_PARAMCAP]
+     ldr     w10, [x1, #C_PARAMCAP+4]
+@@ -124,7 +134,8 @@
+     stp     x23, x24, [sp, #48]
+     stp     x25, x26, [sp, #64]
+     stp     x27, x28, [sp, #80]
+-    sub     sp, sp, #240
++    sub     sp, sp, #256
++    str     xzr, [sp, #240]
+     mov     x19, x0
+     mov     x20, x1
+     mov     w21, w2
+@@ -249,11 +260,30 @@
+ Lrows_body:
+     sub     w22, w21, #1
+     mov     w24, #1
++    cmp     w22, w23
++    b.hs    Lrows_done                  // nothing proposed
++    ldr     x8, [x20, #C_SHAPES]
++    cbz     x8, Lrows_row
++    ldr     x8, [x20, #C_YWORDS]
++    str     xzr, [x8, #32]              // passes opened, outcome
+ Lrows_row:
+     cmp     w22, w23
+     b.hs    Lrows_done
+     lsl     x8, x22, #3
+     str     x8, [sp, #224]
++    ldr     x8, [x20, #C_SHAPES]
++    cbz     x8, Lrows_direct
++    subs    w8, w22, w21                // 0 and 1 are dispatched indirectly
++    b.lo    Lrows_direct
++    ldr     x9, [x20, #C_YWORDS]
++    add     x9, x9, #256
++    mov     w10, #192
++    umaddl  x9, w8, w10, x9
++    mov     w10, #576
++    mov     w11, #640
++    umaddl  x10, w8, w10, x11
++    stp     x9, x10, [sp, #240]
++Lrows_direct:
+     mov     x1, x27
+     bl      Lrows_load
+     cmp     w22, w21
+@@ -295,11 +325,18 @@
+     sub     w8, w22, w21
+     add     w8, w8, #1                  // depth 0 or 1
+     add     x9, x20, #C_WORDS
++    cmp     w8, #2
++    b.eq    Lrows_third
+     ldr     x9, [x9, x8, lsl #3]
+-    str     w22, [x9, #4]
+     add     x10, x20, #C_META
+-    mov     w9, #24
+-    madd    x28, x8, x9, x10
++    mov     w11, #24
++    madd    x28, x8, x11, x10
++    b       Lrows_meta
++Lrows_third:
++    ldr     x9, [x20, #C_THIRDW]
++    add     x28, x20, #C_THIRD
++Lrows_meta:
++    str     w22, [x9, #4]
+     ldr     x26, [x20, #C_QUERY]
+     mov     w25, #3
+     bl      Lrows_steps
+@@ -339,6 +376,21 @@
+     str     x8, [sp, #128]
+     bl      Lrows_groups
+ Lrows_choose:
++    add     x9, x20, #C_SHAPES
++    ldr     x10, [x9]
++    cbz     x10, Lrows_fork
++    sub     w8, w22, w21
++    add     w8, w8, #1
++    ldr     x26, [x9, w8, uxtw #3]
++    mov     w25, #1
++    bl      Lrows_steps                 // tile statistics
++    mov     x1, x26
++    bl      Lrows_load
++    sub     w8, w21, #1                 // the root's entry in every pass
++    lsl     x8, x8, #3
++    str     x8, [sp, #64+8*1]
++    b       Lrows_pick
++Lrows_fork:
+     add     w8, w22, #1
+     cmp     w8, w21
+     ldp     x9, x10, [x20, #C_ROOT]
+@@ -457,14 +509,38 @@
+ // they are written again for every dispatch.
+ Lrows_groups:
+     str     x30, [sp, #192]
++    ldr     x9, [sp, #240]
++    cbnz    x9, Lrows_indirect
+     bl      Lrows_bind
+     ldr     x30, [sp, #192]
+     b       "_objc_msgSend$dispatchThreadgroups:threadsPerThreadgroup:"
+ Lrows_threads:
+     str     x30, [sp, #192]
++    ldr     x9, [sp, #240]
++    cbz     x9, Lrows_threads_direct
++    ldr     x8, [sp, #128]
++    ldr     x10, [sp, #152]
++    udiv    x8, x8, x10
++    str     x8, [sp, #128]
++    b       Lrows_indirect
++Lrows_threads_direct:
+     bl      Lrows_bind
+     ldr     x30, [sp, #192]
+     b       "_objc_msgSend$dispatchThreads:threadsPerThreadgroup:"
++// The group count goes to the shared table. The gate at the end of the
++// previous pass copies it to the arguments, or leaves zero groups there.
++Lrows_indirect:
++    ldr     x8, [sp, #128]
++    str     w8, [x9], #4
++    str     x9, [sp, #240]
++    bl      Lrows_bind
++    ldr     x2, [x20, #C_YIELD]
++    ldr     x3, [sp, #248]
++    add     x8, x3, #12
++    str     x8, [sp, #248]
++    add     x4, sp, #152
++    ldr     x30, [sp, #192]
++    b       "_objc_msgSend$dispatchThreadgroupsWithIndirectBuffer:indirectBufferOffset:threadsPerThreadgroup:"
+ Lrows_bind:
+     str     x30, [sp, #232]
+     mov     x0, x19
+@@ -482,3 +558,24 @@
+     ldr     x30, [sp, #232]
+     ret
+ FUNC_END(nano_mtp_rows)
++
++// void nano_yield_count(unsigned accepted): one tree cycle of this request.
++FUNC_START(nano_yield_count)
++    adrp    x8, _yieldOutcome@PAGE
++    ldr     x8, [x8, _yieldOutcome@PAGEOFF]
++    cbz     x8, Lcount_done
++    ldr     w8, [x8]
++    cmp     w8, #5
++    b.hi    Lcount_done
++    cmp     w0, #4
++    b.hi    Lcount_done
++    add     w8, w8, w8, lsl #2
++    add     w8, w8, w0
++    adrp    x9, _nano_yield_counts@PAGE
++    add     x9, x9, _nano_yield_counts@PAGEOFF
++    ldr     w10, [x9, w8, uxtw #2]
++    add     w10, w10, #1
++    str     w10, [x9, w8, uxtw #2]
++Lcount_done:
++    ret
++FUNC_END(nano_yield_count)
+--- base/src/aarch64/nano_serve.S
++++ tree/src/aarch64/nano_serve.S
+@@ -185,9 +185,15 @@
+     bl _nano_control
+     cmp w0,#0
+     b.le Lserve_fail
++#ifdef NANO_NATIVE_MTP
++    bl _yieldSelect
++#endif
+     mov x0,x19
+     bl _nano_generate
+     cbz w0,Lserve_fail
++#ifdef NANO_NATIVE_MTP
++    bl _yieldReport
++#endif
+ #ifndef NANO_NATIVE_MTP
+     bl _nano_drop
+ #endif
+--- base/src/aarch64/nano_shaders.S
++++ tree/src/aarch64/nano_shaders.S
+@@ -14,7 +14,7 @@
+     adrp x21,Lmetal_end@PAGE
+     add x21,x21,Lmetal_end@PAGEOFF
+     sub x8,x21,x20
+-    cmp x8,#36,lsl #12
++    cmp x8,#40,lsl #12
+     b.hs Lmetal_error
+     adrp x22,Lmetal_out@PAGE
+     add x22,x22,Lmetal_out@PAGEOFF
+@@ -126,6 +126,8 @@
+     .incbin "bench/nano_fork_select.metal"
+     .byte 10
+     .incbin "bench/nano_fork_high.metal"
++    .byte 10
++    .incbin "bench/nano_yield957.metal"
+ #endif
+ Lmetal_sparse:
+     .byte 10
+@@ -145,4 +147,4 @@
+     .long Lmetal_dense-Lmetal_offsets,Lmetal_escape-Lmetal_offsets
+     .long Lmetal_draft-Lmetal_offsets,Lmetal_sparse-Lmetal_offsets
+     .long Lmetal_head-Lmetal_offsets,Lmetal_end-Lmetal_offsets
+-.zerofill __DATA,__bss,Lmetal_out,147456,4
++.zerofill __DATA,__bss,Lmetal_out,163840,4
+--- base/src/metal/nano.m
++++ tree/src/metal/nano.m
+@@ -200,6 +200,7 @@
+ #if defined(NANO_MTP_BENCH) && defined(NANO_EXTERNAL_SHADERS)
+     s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_fork_select.metal")];
+     s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_fork_high.metal")];
++    s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_yield957.metal")];
+ #ifdef NANO_NATIVE_MTP
+     if(getenv("NANO_HEAD6")) s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_vhead.metal")];
+ #endif
+@@ -2008,6 +2009,7 @@
+ #include "nano_mtp_build.inc"
+ #include "nano_mtp_host.inc"
+ #endif
++#include "../../bench/nano_yield957_run.inc"
+ #endif
+ #if !defined(NANO_ANE_BENCH) && (!defined(NANO_MTP_BENCH) || defined(NANO_NATIVE_MTP)) && !defined(NANO_GAPS) && !defined(NANO_SUBMIT) && !defined(NANO_DISPATCH_REFERENCE) && !defined(NANO_SPARSE_COMPARE)
+ #define NANO_NATIVE_TREE
+@@ -2121,6 +2123,7 @@
+             if(mtpReference) memcpy(mtpReference+3072*(pos+t),src,3072*4);
+         }
+         mtpCount+=ctl[0];
++        nano_yield_count(ctl[0]);
+     }else if(mtpCollect) for(unsigned t=0;t<ctl[0];t++) mtpSave(pos+t,ctl[20+t]);
+ #endif
+ #ifdef NANO_FRONTIER
+@@ -2339,6 +2342,7 @@
+     mtpLinear=mtpMode && (experiment&512);
+     mtpForkSelectConfig(experiment);
+     mtpForkHighConfig(experiment);
++    yieldSelect();
+     require(!mtpSkipTaps || !probeThreshold,"MTP tap bypass requires probe off");
+ #ifdef NANO_SUBMIT
+     require(!(mtpSkipTaps || mtpLinear) || !useTape,"MTP readout needs fresh encoding");
+@@ -2955,6 +2959,9 @@
+ #ifdef NANO_GAPS
+     gapFlush();
+ #endif
++#ifdef NANO_MTP_BENCH
++    yieldReport();
++#endif
+     if(wire) control(0xfffffff2,token!=file.eos_id && !cancelled);
+     else printf("{\"done\":\"%s\"}\n",token==file.eos_id || cancelled?"stop":"length");
+ }
+@@ -3141,6 +3148,7 @@
+         mtpIndexBuild(mtpKey.steps[0].args[1],mtpKey.steps[1].args[1],
+                       mtpKey.steps[1].args[2],mtpKey.steps[1].args[3]);
+         }
++        yieldBuild();
+         if(getenv("NANO_MTP_AUDIT")){mtpAudit=buf(CTX*256);mtpAuditKeys=buf(CTX*64);}
+         if(getenv("NANO_MTP_REFERENCE")){
+             mtpReference=malloc((size_t)CTX*3072*4);
+--- base/src/metal/nano_mtp_rows.inc
++++ tree/src/metal/nano_mtp_rows.inc
+@@ -18,11 +18,18 @@
+     const id<MTLComputePipelineState> *proj,*kv,*indexProj;
+     unsigned *words[2];
+     unsigned synced,capacity,paramCapacity,keys,plain,highGroups;
++    const Step *shapes[3]; // NANO_YIELD, or NULL
++    Buffer yield;
++    unsigned *yieldWords;
++    Ref third;             // index parameters of the third pass
++    unsigned *thirdWords;
+ } NanoMtpRows;
+ _Static_assert(offsetof(NanoMtpRows,ids)==48 && offsetof(NanoMtpRows,input)==64 && offsetof(NanoMtpRows,x)==160 &&
+                offsetof(NanoMtpRows,indexKeys)==304 && offsetof(NanoMtpRows,meta)==328 && offsetof(NanoMtpRows,syncInput)==376 &&
+                offsetof(NanoMtpRows,proj)==400 && offsetof(NanoMtpRows,words)==424 && offsetof(NanoMtpRows,synced)==440 &&
+-               offsetof(NanoMtpRows,keys)==452 && offsetof(NanoMtpRows,highGroups)==460 && MTP_SYNC_ROWS==128,"ASM MTP rows ABI");
++               offsetof(NanoMtpRows,keys)==452 && offsetof(NanoMtpRows,highGroups)==460 &&
++               offsetof(NanoMtpRows,shapes)==464 && offsetof(NanoMtpRows,yield)==488 && offsetof(NanoMtpRows,yieldWords)==496 &&
++               offsetof(NanoMtpRows,third)==504 && offsetof(NanoMtpRows,thirdWords)==528 && MTP_SYNC_ROWS==128,"ASM MTP rows ABI");
+ extern int nano_mtp_rows(id,const NanoMtpRows *,unsigned,int);
+ #ifndef NANO_DISPATCH_REFERENCE
+ static NanoMtpRows mtpRows;
+@@ -48,7 +55,12 @@
+         .meta={mtpIndexParams[0],mtpIndexParams[1]},.syncInput=mtpSyncInput,.syncNorm=mtpSyncNorm,.indexKey=mtpIndexKey,
+         .proj=mtpSyncProj,.kv=mtpSyncKV,.indexProj=mtpIndexProj,.words={mtpIndexWords[0],mtpIndexWords[1]},
+         .capacity=mtpCapacity,.paramCapacity=(unsigned)mtpParamCapacity};
++    mtpRows.yield=yieldRef.b;mtpRows.yieldWords=yieldWords;
++    mtpRows.third=mtpIndexParams[2];mtpRows.thirdWords=mtpIndexWords[2];
+ }
++static void yieldBind(void){
++    for(unsigned j=0;j<3;j++) mtpRows.shapes[j]=yieldActive?yieldGraph[j].steps:NULL;
++}
+ #endif
+ static void nativeMtpRows(id<MTLComputeCommandEncoder> enc,unsigned pos,int propose){
+ #ifndef NANO_DISPATCH_REFERENCE
+@@ -62,6 +74,7 @@
+         mtpRows.keys=mtpLong;
+         mtpRows.ids=ids; // one of two histories, swapped between requests
+         mtpRows.synced=mtpSynced;
++        yieldBind();
+         int synced=nano_mtp_rows(enc,&mtpRows,pos,propose);
+         require(synced>=0,synced==-1?"MTP history overwritten":synced==-2?"MTP attention needs index keys":"invalid MTP sync range");
+         mtpSynced=synced;

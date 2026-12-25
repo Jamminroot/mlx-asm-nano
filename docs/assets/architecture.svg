@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 336" width="920" height="336" role="img" aria-label="mlx-asm Architecture">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#3080ff"/>
+    </marker>
+  </defs>
+
+  <rect width="920" height="336" rx="16" fill="#0f1218" stroke="#232a36" stroke-width="1.5"/>
+
+  <text x="32" y="38" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="16" font-weight="700" letter-spacing="-0.3">mlx-asm</text>
+  <text x="108" y="38" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">89 KB C11 · Zero Dependencies</text>
+
+  <line x1="32" y1="54" x2="888" y2="54" stroke="#1e2532" stroke-width="1"/>
+
+  <text x="32" y="80" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" letter-spacing="0.8">01 RUNTIME</text>
+
+  <rect x="32" y="96" width="224" height="94" rx="12" fill="#171c26" stroke="#283142" stroke-width="1.5"/>
+  <text x="50" y="133" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="14" font-weight="700">GGUF Zero-Copy</text>
+  <text x="50" y="158" fill="#a8b3cf" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">mmap · Q8_0 · Q4_0 · F16 · BF16</text>
+
+  <rect x="32" y="208" width="224" height="94" rx="12" fill="#171c26" stroke="#283142" stroke-width="1.5"/>
+  <text x="50" y="245" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="14" font-weight="700">C11 Frontend</text>
+  <text x="50" y="270" fill="#a8b3cf" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">BPE · KV Cache · HTTP / SSE</text>
+
+  <text x="324" y="80" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" letter-spacing="0.8">02 DISPATCH</text>
+
+  <rect x="324" y="96" width="224" height="206" rx="12" fill="#171c26" stroke="#3080ff" stroke-width="1.5"/>
+  <rect x="342" y="116" width="88" height="22" rx="11" fill="#162544" stroke="#3080ff" stroke-width="1"/>
+  <text x="386" y="131" text-anchor="middle" fill="#60a5fa" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700">AUTO-DETECT</text>
+
+  <text x="342" y="168" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="15" font-weight="700">ISA Dispatch</text>
+  <text x="342" y="191" fill="#a8b3cf" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">CPUID · HWCAP · Metal 3</text>
+
+  <line x1="342" y1="216" x2="530" y2="216" stroke="#283142" stroke-width="1"/>
+
+  <text x="342" y="244" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="13.5" font-weight="600">64T Thread Pool</text>
+  <text x="342" y="267" fill="#a8b3cf" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">Spin-barrier · MLXASM_ISA</text>
+
+  <text x="616" y="80" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" letter-spacing="0.8">03 KERNELS</text>
+
+  <rect x="616" y="96" width="272" height="44" rx="10" fill="#171c26" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="634" y="123" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="13" font-weight="700">Metal 3 GPU</text>
+  <text x="870" y="123" text-anchor="end" fill="#4ade80" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="600">341 t/s · 934 GB/s</text>
+
+  <rect x="616" y="150" width="272" height="44" rx="10" fill="#171c26" stroke="#283142" stroke-width="1.5"/>
+  <text x="634" y="177" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="13" font-weight="600">ARM64 I8MM + SDOT</text>
+  <text x="870" y="177" text-anchor="end" fill="#a8b3cf" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">599 PF · 251 Dec</text>
+
+  <rect x="616" y="204" width="272" height="44" rx="10" fill="#171c26" stroke="#283142" stroke-width="1.5"/>
+  <text x="634" y="231" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="13" font-weight="600">x86-64 AVX2 / 512</text>
+  <text x="870" y="231" text-anchor="end" fill="#a8b3cf" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">62.5 t/s · VNNI</text>
+
+  <rect x="616" y="258" width="272" height="44" rx="10" fill="#171c26" stroke="#283142" stroke-width="1.5"/>
+  <text x="634" y="285" fill="#e2e8f0" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="13" font-weight="600">Portable C11</text>
+  <text x="870" y="285" text-anchor="end" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">RISC-V · Any</text>
+
+  <path d="M 256 143 C 290 143, 290 172, 320 172" stroke="#3080ff" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+  <path d="M 256 255 C 290 255, 290 226, 320 226" stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+
+  <path d="M 548 166 C 582 166, 582 118, 612 118" stroke="#3080ff" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+  <path d="M 548 188 C 582 188, 582 172, 612 172" stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+  <path d="M 548 210 C 582 210, 582 226, 612 226" stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+  <path d="M 548 232 C 582 232, 582 280, 612 280" stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+</svg>

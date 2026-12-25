@@ -1,0 +1,49 @@
+--- base/bench/nano_yield957_run.inc	2026-12-25 05:03:20
++++ tree/bench/nano_yield957_run.inc	2026-12-25 05:11:41
+@@ -1,6 +1,7 @@
+ // Per-request switch and counters of NANO_YIELD, called by nano_serve.S and
+ // by the Objective-C request loop. Include after the row and host contexts.
+ void yieldSelect(void){
++    longSelect();
+     // Only the batched 957 loop encodes these shapes; NAS1 always runs it.
+     int fork=mtpMode==5;
+ #ifdef NANO_NATIVE_MTP
+--- base/src/aarch64/nano_shaders.S	2026-12-25 05:03:20
++++ tree/src/aarch64/nano_shaders.S	2026-12-25 05:11:41
+@@ -128,6 +128,8 @@
+     .incbin "bench/nano_fork_high.metal"
+     .byte 10
+     .incbin "bench/nano_yield957.metal"
++    .byte 10
++    .incbin "bench/nano_long41.metal"
+ #endif
+ Lmetal_sparse:
+     .byte 10
+--- base/src/metal/nano.m	2026-12-25 05:03:20
++++ tree/src/metal/nano.m	2026-12-25 05:11:41
+@@ -201,6 +201,7 @@
+     s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_fork_select.metal")];
+     s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_fork_high.metal")];
+     s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_yield957.metal")];
++    s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_long41.metal")];
+ #ifdef NANO_NATIVE_MTP
+     if(getenv("NANO_HEAD6")) s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_vhead.metal")];
+ #endif
+@@ -2009,6 +2010,7 @@
+ #include "nano_mtp_build.inc"
+ #include "nano_mtp_host.inc"
+ #endif
++#include "../../bench/nano_long41.inc"
+ #include "../../bench/nano_yield957_run.inc"
+ #endif
+ #if !defined(NANO_ANE_BENCH) && (!defined(NANO_MTP_BENCH) || defined(NANO_NATIVE_MTP)) && !defined(NANO_GAPS) && !defined(NANO_SUBMIT) && !defined(NANO_DISPATCH_REFERENCE) && !defined(NANO_SPARSE_COMPARE)
+@@ -3164,6 +3166,9 @@
+             planDecode(&single,0);
+             if(draftPath) planDecode(&verify,1);
+         }
++#ifdef NANO_MTP_BENCH
++        initLong();
++#endif
+ #ifdef NANO_NATIVE_MTP
+         if(binaryWire && mtpOnly && mtpWireExperiment==957 && !getenv("NANO_MTP_ORACLE"))
+             initVhead();

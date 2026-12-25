@@ -1,0 +1,61 @@
+diff --color -ru base/src/aarch64/nano_generate.S tree/src/aarch64/nano_generate.S
+--- base/src/aarch64/nano_generate.S	2026-12-25 06:28:42
++++ tree/src/aarch64/nano_generate.S	2026-12-25 06:32:35
+@@ -46,6 +46,15 @@
+     str w8,[sp,#GEN_TARGET_ONLY]
+ #endif
+ Lgen_next:
++#ifdef NANO_NATIVE_MTP
++    cmp w21,w22
++    b.hi Lgen_decoding
++    mov x0,x19
++    mov w1,w21
++    add x2,sp,#GEN_SPAN
++    bl _nano_checkpoint_step
++Lgen_decoding:
++#endif
+     cmp w21,w23
+     b.hs Lgen_finish
+     ldr x8,[x19]
+diff --color -ru base/src/aarch64/nano_serve.S tree/src/aarch64/nano_serve.S
+--- base/src/aarch64/nano_serve.S	2026-12-25 06:28:42
++++ tree/src/aarch64/nano_serve.S	2026-12-25 06:32:35
+@@ -188,6 +188,16 @@
+     cset w11,hs
+     bic w11,w11,w0,lsr #1
+     str w11,[x9,#140]
++    // Policy was computed for the cold request (or direct continuation).
++    // Restore only after its actual draft-state requirement is known.
++    mov x0,x19
++    mov w1,w22
++    mov w2,w24
++    bl _nano_checkpoint_begin
++    mov w22,w0
++    str w22,[x19,#80]
++    adrp x9,_nano_mtp_host@PAGE
++    add x9,x9,_nano_mtp_host@PAGEOFF
+     str wzr,[x9,#8]
+     ldr x10,[x9,#32]
+     str wzr,[x10]
+diff --color -ru base/src/metal/nano.m tree/src/metal/nano.m
+--- base/src/metal/nano.m	2026-12-25 06:28:42
++++ tree/src/metal/nano.m	2026-12-25 06:32:35
+@@ -2262,6 +2262,10 @@
+                offsetof(NanoRuntime,plans[3].range.filter)==656 &&
+                offsetof(NanoRuntime,plans[7].range.filter)==1232,"worker ABI");
+ extern int nano_serve(NanoWorker *);
++#ifdef NANO_NATIVE_MTP
++#define CK_NEEDS_MTP(prompt) (!nano_mtp_host.targetOnly)
++#include "../../bench/nano_checkpoint41.inc"
++#endif
+ static int serveNative(void){
+     earlyDraft=options.early;
+     shortHead=shortDraft.n!=0;
+@@ -2274,6 +2278,7 @@
+     initRuntime();
+ #ifdef NANO_NATIVE_MTP
+     initMtpHost();
++    initCheckpoint();
+     for(unsigned i=0;i<8;i++) nano_runtime.plans[i].range.paused=UINT_MAX;
+ #endif
+     unsigned policy=!!draftPath | (!!treeQueue<<3) | (!!options.ahead<<4);

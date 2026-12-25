@@ -1,0 +1,170 @@
+--- a/bench/nano_yield957_run.inc
++++ b/bench/nano_yield957_run.inc
+@@ -2,6 +2,9 @@
+ // by the Objective-C request loop. Include after the row and host contexts.
+ void yieldSelect(void){
+     longSelect();
++#ifdef NANO_NATIVE_MTP
++    prepareSelect();
++#endif
+     // Only the batched 957 loop encodes these shapes; NAS1 always runs it.
+     int fork=mtpMode==5;
+ #ifdef NANO_NATIVE_MTP
+--- a/src/aarch64/nano_generate.S
++++ b/src/aarch64/nano_generate.S
+@@ -299,6 +299,7 @@
+ Lgen_eos:
+ Lgen_finish:
+     bl _nano_drop
++    bl _nano_tree_forget
+     mov x0,x26
+     bl _objc_autoreleasePoolPop
+ #else
+@@ -321,6 +322,7 @@
+ Lgen_error:
+ #ifdef NANO_NATIVE_MTP
+     bl _nano_drop
++    bl _nano_tree_forget
+ #endif
+     mov x0,x26
+     bl _objc_autoreleasePoolPop
+--- a/src/aarch64/nano_tree.S
++++ b/src/aarch64/nano_tree.S
+@@ -4,6 +4,23 @@
+ // Each range has the same bindings for this request. Only the context
+ // bound changes per cycle. Keep command objects in the caller's pool.
+ // Flags: early draft commit, concurrent verifier, concurrent compaction.
++#ifdef NANO_NATIVE_MTP
++// {retained command or 0, largest context end it can serve, on, used, made}
++.globl _nano_tree_next
++.zerofill __DATA,__bss,_nano_tree_next,24,3
++.macro next reg
++    adrp \reg,_nano_tree_next@PAGE
++    add \reg,\reg,_nano_tree_next@PAGEOFF
++.endm
++// The request is over; its prepared command was never committed.
++FUNC_START(nano_tree_forget)
++    next x8
++    ldr x0,[x8]
++    str xzr,[x8]
++    b _objc_release             // nil is fine
++FUNC_END(nano_tree_forget)
++#endif
++
+ FUNC_START(nano_tree_run)
+     stp x29,x30,[sp,#-128]!
+     mov x29,sp
+@@ -25,6 +42,53 @@
+     add w21,w21,#4
+     mov w24,#0
+     mov x25,x20
++#ifdef NANO_NATIVE_MTP
++    // Everything after the proposal may be encoded already.
++    next x8
++    ldr x26,[x8]
++    cbz x26,Ltree_cmd
++    str xzr,[x8]
++    ldp w9,w10,[x8,#8]
++    cbz w10,Ltree_stale
++    cmp w22,#1
++    b.ne Ltree_stale
++    cmp w21,w9                  // the bound covers this end
++    b.hi Ltree_stale
++    mov w10,#2048               // and lies on the same side of the index
++    cmp w9,w10
++    ccmp w21,w10,#2,hi
++    b.hi Ltree_ready
++Ltree_stale:
++    mov x0,x26
++    bl _objc_release
++    b Ltree_cmd
++Ltree_ready:
++    ldr w9,[x8,#16]
++    add w9,w9,#1
++    str w9,[x8,#16]
++    mov x0,x26
++    bl _objc_autorelease
++    mov x25,x26                 // prepared
++    mov x0,x19
++    bl "_objc_msgSend$commandBufferWithUnretainedReferences"
++    cbz x0,Ltree_fail
++    mov x26,x0
++    bl "_objc_msgSend$computeCommandEncoder"
++    cbz x0,Ltree_fail
++    mov x27,x0
++    sub w1,w21,#4
++    bl _nano_mtp_propose
++    cbz w0,Ltree_fail
++    mov x0,x27
++    bl "_objc_msgSend$endEncoding"
++    mov x0,x26
++    bl "_objc_msgSend$commit"
++    mov x0,x25
++    bl "_objc_msgSend$commit"
++    stp x26,x25,[x28],#16
++    mov w22,#0
++    b Ltree_ahead
++#endif
+ Ltree_cmd:
+     mov x0,x19
+     bl "_objc_msgSend$commandBufferWithUnretainedReferences"
+@@ -95,12 +159,47 @@
+ Ltree_submit:
+     mov x0,x27
+     bl "_objc_msgSend$endEncoding"
++#ifdef NANO_NATIVE_MTP
++    cbz w22,Ltree_keep
++#endif
+     mov x0,x26
+     bl "_objc_msgSend$commit"
+     cmp w24,#2
+     b.eq Ltree_cmd
+     subs w22,w22,#1
+     b.ne Ltree_cycle
++#ifdef NANO_NATIVE_MTP
++Ltree_ahead:
++    // The GPU is busy with this cycle. The next one starts one to four rows
++    // further, so it ends at w21+1..w21+4. Its command is not committed here.
++    next x8
++    ldr w9,[x8,#12]
++    cbz w9,Ltree_wait
++    and w9,w23,#3
++    cmp w9,#2                   // one command, concurrent verifier
++    b.ne Ltree_wait
++    add w9,w21,#4
++    cmp w9,#16,lsl #12
++    b.hi Ltree_wait
++    mov w21,w9
++    mov x0,x19
++    bl "_objc_msgSend$commandBufferWithUnretainedReferences"
++    cbz x0,Ltree_fail
++    mov x26,x0
++    add x25,x20,#144
++    mov w24,#2
++    b Ltree_concurrent          // back at Ltree_submit with w22=0
++Ltree_keep:
++    mov x0,x26
++    bl _objc_retain
++    next x8
++    str x0,[x8]
++    ldr w9,[x8,#20]
++    add w9,w9,#1
++    str w21,[x8,#8]
++    str w9,[x8,#20]
++Ltree_wait:
++#endif
+     // Wait on the newest submission first. Earlier completions are usually
+     // visible already, but inspect every status before accepting any rows.
+     add x20,sp,#96
+--- a/src/metal/nano.m
++++ b/src/metal/nano.m
+@@ -2011,6 +2011,9 @@
+ #include "nano_mtp_host.inc"
+ #endif
+ #include "../../bench/nano_long41.inc"
++#ifdef NANO_NATIVE_MTP
++#include "../../bench/nano_prepare41.inc"
++#endif
+ #include "../../bench/nano_yield957_run.inc"
+ #endif
+ #if !defined(NANO_ANE_BENCH) && (!defined(NANO_MTP_BENCH) || defined(NANO_NATIVE_MTP)) && !defined(NANO_GAPS) && !defined(NANO_SUBMIT) && !defined(NANO_DISPATCH_REFERENCE) && !defined(NANO_SPARSE_COMPARE)

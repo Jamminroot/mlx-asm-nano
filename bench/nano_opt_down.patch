@@ -1,0 +1,113 @@
+diff --color -u -r a/src/metal/nano.m b/src/metal/nano.m
+--- a/src/metal/nano.m	2026-12-24 07:57:23
++++ b/src/metal/nano.m	2026-12-24 07:57:23
+@@ -181,6 +181,11 @@
+     s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_ane.metal")];
+ #endif
+ #endif
++    if(getenv("NANO_OPT_DOWN")){
++        require(getenv("NANO_SPARSE")!=NULL,"NANO_OPT_DOWN needs NANO_SPARSE");
++        s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_opt_down.metal")];
++    }
++    if(getenv("NANO_OPT_DOWN_LAYOUT")) s=[@"#define SP_PAIRED 1\n" stringByAppendingString:s];
+     NSError *err=nil;
+     MTLCompileOptions *opts=[MTLCompileOptions new];
+     opts.languageVersion=MTLLanguageVersion4_0;
+@@ -1680,6 +1685,7 @@
+     executeChain(g,steps,end,0);
+ }
+ #include "nano_checks.inc"
++#include "../../bench/nano_opt_down.inc"
+ // Exercise sparse selection at the context boundary without loading the weights.
+ static void testIndex(void){
+     Ref scores=scratch(CTX),indices=scratch(2048);
+@@ -2474,6 +2480,11 @@
+     drawCost=experiment/1000>1?experiment/1000:0;
+     proposalRadius=(experiment%100)*.01f;
+ #endif
++#ifdef NANO_OPT_DOWN_COMPARE
++    // Same start for both arms: no cached prefix, no pre-encoded step.
++    dropPrepared();previous=0;
++    selectOptDown([req[@"experiment"] unsignedIntValue]);
++#endif
+ #ifdef NANO_SCHEDULE_COMPARE
+     schedule=[req[@"experiment"] unsignedIntValue];
+     if(schedule){
+@@ -3001,7 +3012,19 @@
+ #endif
+         if(getenv("NANO_SCHEDULE")) schedule=atoi(getenv("NANO_SCHEDULE"));
+         require(schedule<=31 && !(schedule && (profileDecode || profile)),"invalid schedule or profiling combination");
+-        if(schedule){
++        if(getenv("NANO_OPT_DOWN")){
++            unsigned mode=atoi(getenv("NANO_OPT_DOWN"));
++            require(mode<=OPT_DOWN_MODES,"NANO_OPT_DOWN: 0 to 4");
++#ifdef NANO_OPT_DOWN_COMPARE
++            for(unsigned m=1;m<=OPT_DOWN_MODES;m++) require(optDownCompatible(m),"fused down incompatible with this driver");
++#else
++            if(mode && !optDownCompatible(mode)){
++                fprintf(stderr,"Fused sparse down incompatible with this driver, using the original\n");
++                mode=0;
++            }
++#endif
++            selectOptDown(mode);
++        }else if(schedule){
+             planDecode(&single,0);
+             if(draftPath) planDecode(&verify,1);
+         }
+diff --color -u -r a/src/metal/nano.metal b/src/metal/nano.metal
+--- a/src/metal/nano.metal	2026-12-24 07:57:23
++++ b/src/metal/nano.metal	2026-12-24 07:57:23
+@@ -14,6 +14,13 @@
+ inline float4 e2m1_lo4(uint x) { return fp4(x); }
+ inline float4 e2m1_hi4(uint x) { return fp4(x>>4); }
+ #include "nano_mxfp4.metal"
++// Transposed expert down weights: ushort index of input column j (0-31) and
++// row quad r (0-31) in a 128-row span of the 32-column block at `base`.
++#ifdef SP_PAIRED
++#define SP_AT(base,range,j,r) ((base)+(range)/2*2048+(j)*64+(r)*2+((range)&1))
++#else
++#define SP_AT(base,range,j,r) ((base)+(range)*1024+(j)*32+(r))
++#endif
+ #define ID uint i [[thread_position_in_grid]]
+ #define LANE ushort l [[thread_index_in_simdgroup]]
+ #define F device float *
+@@ -717,7 +724,7 @@
+                 FOR_UNROLL(ushort i=0;i<32;i+=4){
+                     auto ix=b.get_multidimensional_index(i);
+                     uint row=g.x*channels+ix[0]+side*32;
+-                    uint off=base*8+(row/128)*1024+ix[1]*32+(row%128)/4;
++                    uint off=SP_AT(base*8,row/128,ix[1],(row%128)/4);
+                     uint bits=((device const ushort *)w)[off];
+                     bits=(bits|(bits<<8))&0x00ff00ff;
+                     bits=(bits|(bits<<4))&0x0f0f0f0f;
+diff --color -u -r a/src/metal/nano_sparse.metal b/src/metal/nano_sparse.metal
+--- a/src/metal/nano_sparse.metal	2026-12-24 07:57:23
++++ b/src/metal/nano_sparse.metal	2026-12-24 07:57:23
+@@ -25,8 +25,7 @@
+     threadgroup_barrier(mem_flags::mem_threadgroup);
+     uint mx=(rows/6*128+chunk*8+t/32),lane=t%32,range=rows%6;
+     ex[mx*192+range*32+lane]=scales[t];
+-    uint base=(mx*6+range)*1024+lane;
+-    FOR_UNROLL(uint j=0;j<32;j++) q[base+j*32]=tile[j*256+t];
++    FOR_UNROLL(uint j=0;j<32;j++) q[SP_AT(mx*6144,range,j,lane)]=tile[j*256+t];
+ }
+ // Reference four-channel packing used only by bench/nano_sparse.m.
+ kernel void sp_pack4(device const block_mxfp4 *w,device ushort *q,device uchar *exp,ID){
+@@ -76,7 +75,7 @@
+             float4 dot4=0;
+             do{
+                 uint j=offset+ctz(active);
+-                uint off=base*32+(row/32)*1024+j*32+row%32;
++                uint off=SP_AT(base*32,row/32,j,row%32);
+                 dot4=fma(sp_decode(q[off]),float4(x[(e*128+b)*32+j]),dot4);
+                 active&=active-1;
+             }while(active);
+@@ -113,7 +112,7 @@
+                 uint j=offset+ctz(active);
+                 float v=x[(e*128+b)*32+j];
+                 FOR_UNROLL(uint t=0;t<2;t++)
+-                    dot4[t]=fma(sp_pairs(q[base*32+(span+t)*1024+j*32+r]),float4(v),dot4[t]);
++                    dot4[t]=fma(sp_pairs(q[SP_AT(base*32,span+t,j,r)]),float4(v),dot4[t]);
+                 active&=active-1;
+             }while(active);
+             FOR_UNROLL(uint t=0;t<2;t++) partial[t]+=dot4[t];

@@ -1,0 +1,50 @@
+--- base/Makefile
++++ auto/Makefile
+@@ -141,7 +141,7 @@
+ nano-mtpbench:
+ 	mkdir -p $(BUILD)
+ 	clang -O3 -Wall -Wextra -DNANO_MTP_BENCH -framework Foundation -framework Metal $(NANO_SRC) -o $(BUILD)/nano-mtpbench
+-NANO_MTP_ASM := $(addprefix src/aarch64/nano_mtp_,host.S rows.S build.S)
++NANO_MTP_ASM := $(addprefix src/aarch64/nano_mtp_,host.S rows.S build.S) bench/nano_autoload.S
+ .PHONY: nano-mtp-wire nano-mtp-sources
+ nano-mtp-sources:
+ 	@echo $(filter %.S,$(NANO_SRC)) $(NANO_MTP_ASM)
+--- base/src/metal/nano.m
++++ auto/src/metal/nano.m
+@@ -3077,6 +3077,9 @@
+         bootMark("gguf");
+         reserveModel();
+         bootMark("reserve");
++#if defined(NANO_NATIVE_MTP) && !defined(NANO_BOOT_PROFILE)
++        autoloadStart(directFD);
++#endif
+ #ifdef NANO_BOOT_PROFILE
+         NanoPageIn pageIn={0,&file,&second,vm_page_size};
+         dispatch_group_t loading=NULL;
+--- base/src/metal/nano_mtp_host.inc
++++ auto/src/metal/nano_mtp_host.inc
+@@ -14,7 +14,9 @@
+ _Static_assert(sizeof(StageRead)==40 && offsetof(StageRead,fd)==32,"stage ABI");
+ extern int nano_gguf_keep(gguf_file_t *,const char *,int *);
+ extern int nano_mtp_pack(id,Step *,unsigned,unsigned,StageRead *);
++#include "../../bench/nano_autoload.inc"
+ static int packSparse(void){
++    autoloadPause();
+     StageRead reads[28];
+     Buffer slots[2]={nil,nil};
+     int staged=directFD[0]>=0 && directFD[1]>=0 && sparsePack.n==28;
+@@ -41,9 +43,12 @@
+         reads[i].dst=slots[i&1].contents;
+     }
+     int ok=nano_mtp_pack(queue,sparsePack.steps,sparsePack.n,1,staged?reads:NULL);
++    int taken=autoloadResume();
+     for(unsigned i=0;i<2;i++){
+-        if(directFD[i]>=0) close(directFD[i]);
+-        directFD[i]=-1;
++        if(!taken){
++            if(directFD[i]>=0) close(directFD[i]);
++            directFD[i]=-1;
++        }
+         [slots[i] release];
+     }
+     if(staged){

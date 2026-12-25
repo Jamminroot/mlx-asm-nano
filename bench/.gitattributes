@@ -1,0 +1,2 @@
+# Unified diff context adds one leading space to tab-indented Make recipes.
+nano_autoload.patch whitespace=-space-before-tab

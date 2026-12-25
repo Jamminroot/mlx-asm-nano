@@ -1,0 +1,2 @@
+src/metal/nano*.metal text eol=lf
+bench/nano*.metal text eol=lf

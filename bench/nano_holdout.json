@@ -1,0 +1,254 @@
+[
+  {
+    "name": "h01_zig_arena",
+    "req": {
+      "parts": [
+        36,
+        "{\"reasoning_effort\": \"low\"}",
+        37,
+        3,
+        "Implement a page-backed bump arena allocator in Zig with explicit alignment, save/restore checkpoint marks, and nested scratch sub-allocators. Provide complete idiomatic code, 10 unit tests covering edge alignments and rollback, and explain lifetime and fragmentation pitfalls.",
+        4
+      ],
+      "limit": 1,
+      "seed": 31001,
+      "temperature": 0,
+      "min_p": 0.005,
+      "top_p": 1,
+      "top_k": 0,
+      "repeat_penalty": 1,
+      "repeat_last_n": 64
+    }
+  },
+  {
+    "name": "h02_py_cron",
+    "req": {
+      "parts": [
+        36,
+        "{\"reasoning_effort\": \"low\"}",
+        37,
+        3,
+        "Напиши на Python без сторонних библиотек парсер и планировщик 5-польных cron-выражений (диапазоны, шаги, списки, високосные годы и корректный переход через 29 февраля и конец месяца) с функцией поиска следующих N запусков и 12 тестами на граничные даты.",
+        4
+      ],
+      "limit": 1,
+      "seed": 31002,
+      "temperature": 0,
+      "min_p": 0.005,
+      "top_p": 1,
+      "top_k": 0,
+      "repeat_penalty": 1,
+      "repeat_last_n": 64
+    }
+  },
+  {
+    "name": "h03_c_bloom",
+    "req": {
+      "parts": [
+        36,
+        "{\"reasoning_effort\": \"low\"}",
+        37,
+        3,
+        "Implement a cache-line-blocked counting Bloom filter in C11 using 4-bit saturating counters (counters must never wrap around on overflow or underflow). Include insertion, deletion, false-positive probability estimation, self-contained tests, and a short analysis of memory layout and hash independence.",
+        4
+      ],
+      "limit": 1,
+      "seed": 31003,
+      "temperature": 0,
+      "min_p": 0.005,
+      "top_p": 1,
+      "top_k": 0,
+      "repeat_penalty": 1,
+      "repeat_last_n": 64
+    }
+  },
+  {
+    "name": "h04_ru_watchmaker",
+    "req": {
+      "parts": [
+        36,
+        "{\"reasoning_effort\": \"low\"}",
+        37,
+        3,
+        "Напиши рассказ объёмом не менее 750 слов о часовом мастере из старого горного городка, которому принесли карманные часы, идущие в обратную сторону ровно на три минуты в сутки. Используй предметные детали мастерской, живые диалоги и реалистичную, неожиданную развязку.",
+        4
+      ],
+      "limit": 1,
+      "seed": 31004,
+      "temperature": 0,
+      "min_p": 0.005,
+      "top_p": 1,
+      "top_k": 0,
+      "repeat_penalty": 1,
+      "repeat_last_n": 64
+    }
+  },
+  {
+    "name": "h05_en_bridges",
+    "req": {
+      "parts": [
+        36,
+        "{\"reasoning_effort\": \"low\"}",
+        37,
+        3,
+        "Write a 750-word technical essay explaining how long-span suspension bridges handle aerodynamic flutter and vortex shedding. Contrast the 1940 Tacoma Narrows collapse with modern streamlined box-girder decks and tuned mass dampers, focusing on concrete physical mechanisms.",
+        4
+      ],
+      "limit": 1,
+      "seed": 31005,
+      "temperature": 0,
+      "min_p": 0.005,
+      "top_p": 1,
+      "top_k": 0,
+      "repeat_penalty": 1,
+      "repeat_last_n": 64
+    }
+  },
+  {
+    "name": "h06_ru_salt",
+    "req": {
+      "parts": [
+        36,
+        "{\"reasoning_effort\": \"low\"}",
+        37,
+        3,
+        "Напиши подробную научно-популярную статью объёмом 750 слов о том, как добыча и перевозка соли формировали торговые пути, налоговые системы и застройку средневековых городов Европы и Азии. Приведи конкретные исторические примеры и экономические причины.",
+        4
+      ],
+      "limit": 1,
+      "seed": 31006,
+      "temperature": 0,
+      "min_p": 0.005,
+      "top_p": 1,
+      "top_k": 0,
+      "repeat_penalty": 1,
+      "repeat_last_n": 64
+    }
+  },
+  {
+    "name": "h07_en_diophantine",
+    "req": {
+      "parts": [
+        36,
+        "{\"reasoning_effort\": \"low\"}",
+        37,
+        3,
+        "Prove completely that the Diophantine equation x^3 - y^2 = 7 has no integer solutions (x, y) by rewriting it as y^2 + 1 = x^3 - 8 and analyzing prime factors congruent to 3 mod 4. Show every case rigorously, then explain why the same obstruction fails for x^3 - y^2 = -2 and give an explicit integer solution.",
+        4
+      ],
+      "limit": 1,
+      "seed": 31007,
+      "temperature": 0,
+      "min_p": 0.005,
+      "top_p": 1,
+      "top_k": 0,
+      "repeat_penalty": 1,
+      "repeat_last_n": 64
+    }
+  },
+  {
+    "name": "h08_ru_comb",
+    "req": {
+      "parts": [
+        36,
+        "{\"reasoning_effort\": \"low\"}",
+        37,
+        3,
+        "Найди число способов замостить полоску 2xn доминошками 1x2 и квадратами 2x2, где каждый квадрат может быть одного из двух цветов (красного или синего). Выведи рекуррентное соотношение, получи явную замкнутую формулу через характеристическое уравнение, проверь её для n от 1 до 6 и объясни комбинаторный смысл.",
+        4
+      ],
+      "limit": 1,
+      "seed": 31008,
+      "temperature": 0,
+      "min_p": 0.005,
+      "top_p": 1,
+      "top_k": 0,
+      "repeat_penalty": 1,
+      "repeat_last_n": 64
+    }
+  },
+  {
+    "name": "h09_ru_radio",
+    "req": {
+      "parts": [
+        36,
+        "{\"reasoning_effort\": \"low\"}",
+        37,
+        3,
+        "Пять исследовательских станций на арктическом архипелаге связаны коротковолновым радио с ограниченными окнами видимости и обмениваются журналами замеров без центрального сервера. Разбери по шагам, как спроектировать протокол гарантированной доставки при периодических односторонних обрывах канала, докажи отсутствие зацикливания и проанализируй три крайних сценария сбоя.",
+        4
+      ],
+      "limit": 1,
+      "seed": 31009,
+      "temperature": 0,
+      "min_p": 0.005,
+      "top_p": 1,
+      "top_k": 0,
+      "repeat_penalty": 1,
+      "repeat_last_n": 64
+    }
+  },
+  {
+    "name": "h10_en_weighing",
+    "req": {
+      "parts": [
+        36,
+        "{\"reasoning_effort\": \"low\"}",
+        37,
+        3,
+        "You have 13 visually identical coins, at most one of which is counterfeit (either heavier or lighter than genuine), plus one extra coin known to be genuine. Construct a complete non-adaptive (fixed-schedule) plan of at most three weighings on a two-pan balance that identifies both the counterfeit coin (if any) and its weight direction. Provide the outcome decoding table and prove why 14 coins cannot be solved in three weighings even with a reference coin.",
+        4
+      ],
+      "limit": 1,
+      "seed": 31010,
+      "temperature": 0,
+      "min_p": 0.005,
+      "top_p": 1,
+      "top_k": 0,
+      "repeat_penalty": 1,
+      "repeat_last_n": 64
+    }
+  },
+  {
+    "name": "h11_ru_cont_shaft",
+    "req": {
+      "parts": [
+        36,
+        "{\"reasoning_effort\": \"low\"}",
+        37,
+        3,
+        "Продолжи текст напрямую, не повторяя и не пересказывая вводный абзац, минимум на 800 слов, развивая историю через новые сцены, технические наблюдения и диалоги двух инженеров: «На четвёртый день спуска в законсервированной геотермальной шахте под Камчаткой показания барометра разошлись с картой 1987 года: боковой штрек, отмеченный как затопленный, оказался сухим и тёплым, а из-за бетонной перемычки доносился ровный низкий гул, похожий на работу старого трансформатора».",
+        4
+      ],
+      "limit": 1,
+      "seed": 31011,
+      "temperature": 0,
+      "min_p": 0.005,
+      "top_p": 1,
+      "top_k": 0,
+      "repeat_penalty": 1,
+      "repeat_last_n": 64
+    }
+  },
+  {
+    "name": "h12_en_cont_jit",
+    "req": {
+      "parts": [
+        36,
+        "{\"reasoning_effort\": \"low\"}",
+        37,
+        3,
+        "Continue directly from the opening paragraph below without repeating or paraphrasing it, writing at least 800 words of concrete engineering narrative that traces how the team isolates the bug across register allocation, SSA destruction, and ABI lowering, with brief illustrative IR snippets and the final fix: \"Two days before cutting the release branch for our new WebAssembly-to-ARM64 baseline JIT, a single fuzz target began producing silent bit-flips whenever a loop carried more than twelve live 64-bit values across an early-exit branch.\"",
+        4
+      ],
+      "limit": 1,
+      "seed": 31012,
+      "temperature": 0,
+      "min_p": 0.005,
+      "top_p": 1,
+      "top_k": 0,
+      "repeat_penalty": 1,
+      "repeat_last_n": 64
+    }
+  }
+]

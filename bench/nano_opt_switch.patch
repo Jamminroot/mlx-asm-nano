@@ -1,0 +1,142 @@
+--- a/tools/nano-server/src/engine.rs
++++ b/tools/nano-server/src/engine.rs
+@@ -15,5 +15,6 @@
+ type Result<T> = io::Result<T>;
+ const LOCAL: &str = "http://127.0.0.1:18097";
+ const WAIT: Duration = Duration::from_secs(1200);
++const POLL: Duration = Duration::from_millis(20);
+ type Frames = wire::Reader<ChildStdout>;
+ type Sender = mpsc::Sender<Result<Vec<u8>>>;
+@@ -55,7 +56,7 @@
+     }
+     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+ }
+-async fn safe() -> Result<()> {
++async fn safe(owned: Option<u32>) -> Result<()> {
+     let mut pressure = 0i32;
+     let mut len = size_of_val(&pressure);
+     // Darwin publishes this sysctl as a native int.
+@@ -68,18 +69,32 @@
+             0,
+         )
+     };
+-    if rc != 0
+-        || pressure != 1
+-        || !check("/usr/bin/pmset", &["-g", "therm"])
+-            .await?
+-            .contains("No thermal warning")
+-    {
++    if rc != 0 || pressure != 1 {
+         return Err(io::Error::other("memory pressure or thermal warning"));
+     }
+-    let ps = check("/bin/ps", &["-axo", "rss,comm"]).await?;
+-    for line in ps.lines().skip(1) {
+-        let (rss, exe) = line
++    // Only preflight may exclude the still-owned, unreaped worker.
++    let (heat, ps) = tokio::try_join!(
++        check("/usr/bin/pmset", &["-g", "therm"]),
++        check("/bin/ps", &["-axo", "pid,rss,comm"])
++    )?;
++    if !heat.contains("No thermal warning") {
++        return Err(io::Error::other("memory pressure or thermal warning"));
++    }
++    let mut processes = ps.lines().skip(1).peekable();
++    if processes.peek().is_none() {
++        return Err(io::Error::other("empty process list"));
++    }
++    for line in processes {
++        let (pid, rest) = line
+             .trim()
++            .split_once(char::is_whitespace)
++            .ok_or_else(|| io::Error::other("process list"))?;
++        let pid = pid.parse::<u32>().map_err(io::Error::other)?;
++        if owned == Some(pid) {
++            continue;
++        }
++        let (rss, exe) = rest
++            .trim_start()
+             .split_once(char::is_whitespace)
+             .ok_or_else(|| io::Error::other("process list"))?;
+         if rss.parse::<u64>().unwrap_or(u64::MAX) > 8 * 1024 * 1024
+@@ -191,7 +206,7 @@
+         let mut cmd = self.command(m)?;
+         self.status.write().unwrap().1 = Some(m);
+         self.stop().await;
+-        safe().await?;
++        safe(None).await?;
+         if m == QWEN {
+             drop(tokio::net::TcpListener::bind("127.0.0.1:18097").await?)
+         }
+@@ -207,31 +222,35 @@
+             }
+             self.frames = Some(lines);
+         } else {
+-            loop {
+-                if child.try_wait()?.is_some() {
+-                    return Err(io::Error::other("Qwen exited"));
+-                }
+-                if let Ok(response) = self
+-                    .client
+-                    .get(format!("{LOCAL}/v1/models"))
+-                    .bearer_auth(&self.secret)
+-                    .timeout(Duration::from_secs(2))
+-                    .send()
+-                    .await
+-                {
+-                    if response.status() == 200 {
+-                        let v: Value = serde_json::from_slice(
+-                            &response.bytes().await.map_err(io::Error::other)?,
+-                        )?;
+-                        if v["data"]
+-                            .as_array()
+-                            .is_some_and(|a| a.iter().any(|x| x["id"] == QWEN))
+-                        {
+-                            break;
++            let (client, secret) = (&self.client, &self.secret);
++            let ready = async {
++                loop {
++                    if let Ok(response) = client
++                        .get(format!("{LOCAL}/v1/models"))
++                        .bearer_auth(secret)
++                        .timeout(Duration::from_secs(2))
++                        .send()
++                        .await
++                    {
++                        if response.status() == 200 {
++                            let v: Value = serde_json::from_slice(
++                                &response.bytes().await.map_err(io::Error::other)?,
++                            )?;
++                            if v["data"]
++                                .as_array()
++                                .is_some_and(|a| a.iter().any(|x| x["id"] == QWEN))
++                            {
++                                return Ok::<(), io::Error>(());
++                            }
+                         }
+                     }
+-                }
+-                sleep(Duration::from_millis(250)).await;
++                    sleep(POLL).await;
++                }
++            };
++            tokio::select! {
++                biased;
++                _ = child.wait() => return Err(io::Error::other("Qwen exited")),
++                result = ready => result?,
+             }
+         }
+         *self.status.write().unwrap() = (Some(m), None);
+@@ -246,6 +265,13 @@
+                 .is_some_and(|p| matches!(p.try_wait(), Ok(None)))
+         {
+             return Ok(());
++        }
++        // A known blocker would also prevent rollback. Keep the current
++        // model usable, then repeat the full check after stop in launch().
++        if prev != Some(m) {
++            if let Some(pid) = self.child.as_ref().and_then(Child::id) {
++                safe(Some(pid)).await?;
++            }
+         }
+         let result = timeout(Duration::from_secs(180), self.launch(m))
+             .await

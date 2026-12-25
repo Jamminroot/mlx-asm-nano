@@ -1,0 +1,18 @@
+[package]
+name = "nano-server"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
+bytes = "1"
+getrandom = "0.3"
+libc = "0.2"
+reqwest = { version = "0.13", default-features = false }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+subtle = "2.6"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "process", "io-util", "time", "sync", "net"] }
+tokio-stream = "0.1"
+
+[dev-dependencies]
+base64 = "0.22"

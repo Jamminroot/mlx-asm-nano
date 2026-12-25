@@ -1,0 +1,86 @@
+--- a/src/metal/nano.m
++++ b/src/metal/nano.m
+@@ -41,7 +41,7 @@
+ enum { SHORT_INDEX=1, FUSE_GATES=2, WAVES=4, PAIR_UP=8, INDEX_WAVES=16 };
+ static unsigned schedule;
+ static int binaryWire;
+-static unsigned byteUp,dualSpan;
++static unsigned byteUp,dualSpan,optPack;
+ typedef struct { unsigned qkv,route,shared,finish; int rec,moe; } LayerSpan;
+ static LayerSpan spans[2][40];
+ static Graph scheduled[2];
+@@ -193,6 +193,8 @@
+ #ifdef NANO_BRANCH_COMPARE
+     s=[@"#define NANO_BRANCH_COMPARE 1\n" stringByAppendingString:s];
+ #endif
++    if(getenv("NANO_SPARSE") && getenv("NANO_OPT_PACK") && atoi(getenv("NANO_OPT_PACK")))
++        s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_opt_pack.metal")];
+     lib=[gpu newLibraryWithSource:s options:opts error:&err];
+     require(lib!=nil,err.description.UTF8String);
+     pipelines=[NSMutableDictionary new];
+@@ -2930,6 +2932,13 @@
+             require(argc!=2,"sparse MXFP4 compatibility check failed");
+             fprintf(stderr,"Sparse MXFP4 incompatible with this driver, using original kernels\n");
+             unsetenv("NANO_SPARSE");
++        }
++        if(getenv("NANO_OPT_PACK")) optPack=atoi(getenv("NANO_OPT_PACK"));
++        require(optPack<=4,"invalid NANO_OPT_PACK mode (0..4)");
++        if(optPack && getenv("NANO_SPARSE") && !optPackCompatible(optPack)){
++            require(argc!=2,"opt_pack compatibility check failed");
++            fprintf(stderr,"opt_pack mode %u differs on this driver, falling back to sp_tile_pack\n",optPack);
++            optPack=0;
+         }
+         if(getenv("NANO_BYTE_UP")) byteUp=atoi(getenv("NANO_BYTE_UP"));
+         require(byteUp<=3,"invalid byte up mask");
+@@ -3016,6 +3025,15 @@
+             if(draftPath) planDecode(&verify,1);
+         }
+         bootMark("plan");
++        if(optPack && sparsePack.n){
++            static NSString *const names[5]={@"sp_tile_pack",@"sp_pack_swar",@"sp_pack_coop8",@"sp_pack_coop4",@"sp_pack_direct"};
++            static const unsigned groups[5]={256,256,256,128,256};
++            id<MTLComputePipelineState> p=pipelineFor(names[optPack]);
++            for(unsigned j=0;j<sparsePack.n;j++){
++                sparsePack.steps[j].pipeline=p;
++                sparsePack.steps[j].group=groups[optPack];
++            }
++        }
+         for(unsigned j=0;j<sparsePack.n;j++){
+             // Submit one layer at a time; page faults across all 28 layers
+             // must never be bundled into one watchdog-sensitive command.
+--- a/src/metal/nano_checks.inc
++++ b/src/metal/nano_checks.inc
+@@ -50,6 +50,33 @@
+     for(unsigned i=0;i<sizeof refs/sizeof refs[0];i++) [refs[i].b release];
+     return ok;
+ }
++static int optPackCompatible(unsigned mode){
++    static NSString *const names[5]={@"sp_tile_pack",@"sp_pack_swar",@"sp_pack_coop8",@"sp_pack_coop4",@"sp_pack_direct"};
++    static const unsigned groups[5]={256,256,256,128,256};
++    if(!mode || mode>4) return 1;
++    enum { experts=4, blocks=experts*128*768 };
++    Ref w=buf(blocks*17/4),rq=buf(blocks*4),rex=buf(blocks/4),q=buf(blocks*4),ex=buf(blocks/4);
++    uint8_t *raw=w.b.contents;
++    uint32_t seed=48397;
++    for(size_t i=0;i<blocks*17;i++){
++        seed=seed*1664525+1013904223;
++        raw[i]=(uint8_t)(seed>>24);
++    }
++    nano_fill(q.b.contents,0xa5,q.b.length);
++    nano_fill(ex.b.contents,0xa5,ex.b.length);
++    static Graph g;
++    g.n=0;
++    push(&g,@"sp_tile_pack",blocks/4,256,(Ref[]){w,rq,rex},3);
++    push(&g,names[mode],blocks/4,groups[mode],(Ref[]){w,q,ex},3);
++    id<MTLCommandBuffer> cmd=encodeGraph(&g,g.n,1,1,0);
++    [cmd commit];[cmd waitUntilCompleted];
++    int ok=cmd.status==MTLCommandBufferStatusCompleted &&
++        nano_prefix(rq.b.contents,q.b.contents,blocks*4)==blocks*4 &&
++        nano_prefix(rex.b.contents,ex.b.contents,blocks/4)==blocks/4;
++    Ref refs[]={w,rq,rex,q,ex};
++    for(unsigned i=0;i<sizeof refs/sizeof refs[0];i++) [refs[i].b release];
++    return ok;
++}
+ // The original fast-math compiler's dot folding order is driver-dependent.
+ // Require bit equality with both existing dispatches before enabling MX up.
+ static int byteUpCompatible(void){

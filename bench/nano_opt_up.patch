@@ -1,0 +1,162 @@
+--- a/src/metal/nano.m
++++ b/src/metal/nano.m
+@@ -41,7 +41,7 @@
+ enum { SHORT_INDEX=1, FUSE_GATES=2, WAVES=4, PAIR_UP=8, INDEX_WAVES=16 };
+ static unsigned schedule;
+ static int binaryWire;
+-static unsigned byteUp,dualSpan;
++static unsigned byteUp,dualSpan,optUp;
+ typedef struct { unsigned qkv,route,shared,finish; int rec,moe; } LayerSpan;
+ static LayerSpan spans[2][40];
+ static Graph scheduled[2];
+@@ -193,6 +193,12 @@
+ #ifdef NANO_BRANCH_COMPARE
+     s=[@"#define NANO_BRANCH_COMPARE 1\n" stringByAppendingString:s];
+ #endif
++#ifdef NANO_OPT_UP_COMPARE
++    s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_opt_up.metal")];
++#else
++    if(getenv("NANO_OPT_UP") && atoi(getenv("NANO_OPT_UP")))
++        s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_opt_up.metal")];
++#endif
+     lib=[gpu newLibraryWithSource:s options:opts error:&err];
+     require(lib!=nil,err.description.UTF8String);
+     pipelines=[NSMutableDictionary new];
+@@ -2246,6 +2252,30 @@
+     return nano_serve(&w);
+ }
+ #endif
++static void applyOptUp(unsigned mode){
++    static NSString *const singleNames[5]={@"byte_up_single",@"opt_up_r8_single",@"opt_up_r16_single",@"opt_up_coop8_single",@"opt_up_coop8_single"};
++    static NSString *const groupNames[5]={@"byte_up_group",@"opt_up_r8_group",@"opt_up_r16_group",@"opt_up_coop8_group",@"opt_up_pair8_group"};
++    static const unsigned divs[5]={1,2,4,2,2};
++    require(mode<=4,"invalid NANO_OPT_UP mode (0..4)");
++    Graph *graphs[]={&single,&verify,&scheduled[0],&scheduled[1],&copyBlock,&shortBlock};
++    for(unsigned g=0;g<6;g++){
++        Graph *gr=graphs[g];
++        int grouped=(g==1 || g==3 || g==4 || g==5);
++        id<MTLComputePipelineState> target=pipelineFor(grouped?groupNames[mode]:singleNames[mode]);
++        id<MTLComputePipelineState> known[5];
++        for(unsigned m=0;m<5;m++) known[m]=pipelines[grouped?groupNames[m]:singleNames[m]];
++        for(unsigned i=0;i<gr->n;i++){
++            Step *s=&gr->steps[i];
++            for(unsigned m=0;m<5;m++){
++                if(known[m] && s->pipeline==known[m]){
++                    s->threads=(s->threads*divs[m])/divs[mode];
++                    s->pipeline=target;
++                    break;
++                }
++            }
++        }
++    }
++}
+ static void generate(NSDictionary *req,const NanoWire *wire){
+     cancelled=0;
+ #ifdef NANO_DENSE_COMPARE
+@@ -2410,6 +2440,11 @@
+         }
+     }
+ #endif
++#ifdef NANO_OPT_UP_COMPARE
++    dropPrepared();
++    previous=0;
++    applyOptUp([req[@"experiment"] unsignedIntValue]);
++#endif
+ #ifdef NANO_ESC12_COMPARE
+     previous=0;
+     unsigned escMode=[req[@"experiment"] unsignedIntValue];
+@@ -2922,12 +2957,29 @@
+             unsetenv("NANO_SPARSE");
+         }
+         if(getenv("NANO_BYTE_UP")) byteUp=atoi(getenv("NANO_BYTE_UP"));
++        if(getenv("NANO_OPT_UP")) optUp=atoi(getenv("NANO_OPT_UP"));
++        require(optUp<=4,"invalid NANO_OPT_UP mode (0..4)");
++#ifdef NANO_OPT_UP_COMPARE
++        byteUp=3;
++#else
++        if(optUp) byteUp=3;
++#endif
+         require(byteUp<=3,"invalid byte up mask");
+         if(byteUp && !byteUpCompatible()){
+             require(argc!=2,"MXFP4 byte compatibility check failed");
+             fprintf(stderr,"MXFP4 byte decode differs on this driver, using original kernels\n");
+             byteUp=0;
++            optUp=0;
+         }
++#ifdef NANO_OPT_UP_COMPARE
++        for(unsigned m=1;m<=4;m++) require(optUpCompatible(m),"opt_up compatibility check failed");
++#else
++        if(optUp && !optUpCompatible(optUp)){
++            require(argc!=2,"opt_up compatibility check failed");
++            fprintf(stderr,"opt_up mode %u differs on this driver, falling back to byte_up\n",optUp);
++            optUp=0;
++        }
++#endif
+         if(testTree) checkDraft8();
+         if(argc==2 && !strcmp(argv[1],"--test-pack")){ checkPack(); return 0; }
+         if(testTree || (argc==2 && !strcmp(argv[1],"--test-state"))){ checkState(testTree); return 0; }
+@@ -3005,6 +3057,7 @@
+             planDecode(&single,0);
+             if(draftPath) planDecode(&verify,1);
+         }
++        if(optUp) applyOptUp(optUp);
+         bootMark("plan");
+         for(unsigned j=0;j<sparsePack.n;j++){
+             // Submit one layer at a time; page faults across all 28 layers
+--- a/src/metal/nano_checks.inc
++++ b/src/metal/nano_checks.inc
+@@ -80,6 +80,54 @@
+         push(&g,rows==1?@"byte_up_single":@"byte_up_group",t,128,(Ref[]){w,x,b,p,ord},rows==1?4:5);
+         execute(&g,g.n,0);
+         ok&=nano_prefix(a.b.contents,b.b.contents,rows*10*n)==rows*10*n;
++    }
++    Ref refs[]={w,x,p,ord,a,b,params};
++    for(unsigned i=0;i<sizeof refs/sizeof refs[0];i++) [refs[i].b release];
++    params=saved;
++    return ok;
++}
++static int optUpCompatible(unsigned mode){
++    static NSString *const singleNames[5]={@"byte_up_single",@"opt_up_r8_single",@"opt_up_r16_single",@"opt_up_coop8_single",@"opt_up_coop8_single"};
++    static NSString *const groupNames[5]={@"byte_up_group",@"opt_up_r8_group",@"opt_up_r16_group",@"opt_up_coop8_group",@"opt_up_pair8_group"};
++    static const unsigned divs[5]={1,2,4,2,2};
++    if(!mode || mode>4) return 1;
++    enum { nr=40, n=4096, blocks=4*n*24 };
++    Ref w=buf(blocks*17/4),x=buf(4*768),p=buf(80),ord=buf(nr),a=buf(nr*n),b=buf(nr*n);
++    uint8_t *raw=w.b.contents;
++    uint32_t seed=739;
++    for(size_t i=0;i<w.b.length;i++){
++        seed=seed*1664525+1013904223;
++        raw[i]=i%17?(seed>>24):116+(seed>>29);
++    }
++    for(unsigned i=0;i<4*768;i++){
++        seed=seed*1664525+1013904223;
++        ((float *)x.b.contents)[i]=(int32_t)seed*0x1p-31f;
++    }
++    for(unsigned i=0;i<nr;i++) ((unsigned *)p.b.contents)[i/10*20+i%10]=(i+i/10)%4;
++    Ref saved=params;
++    params=buf(2*BATCH+2);
++    static Graph g;
++    int ok=1;
++    for(unsigned sorted=0;sorted<2;sorted++){
++        unsigned *o=ord.b.contents,*ids=p.b.contents;
++        for(unsigned i=0;i<nr;i++){
++            if(!sorted){ o[i]=nr-1-i; continue; }
++            unsigned id=ids[i/10*20+i%10],rank=0;
++            for(unsigned j=0;j<nr;j++){
++                unsigned oj=ids[j/10*20+j%10];
++                rank+=(oj<id || (oj==id && j<i));
++            }
++            o[rank]=i;
++        }
++        for(unsigned rows=1;rows<=4;rows*=4){
++            if(sorted && rows==1) continue;
++            g.n=0;
++            unsigned t=rows*10*n*8;
++            push(&g,rows==1?@"expert_up":@"grouped_up",t,128,(Ref[]){w,x,a,p,ord},rows==1?4:5);
++            push(&g,rows==1?singleNames[mode]:groupNames[mode],t/divs[mode],128,(Ref[]){w,x,b,p,ord},rows==1?4:5);
++            execute(&g,g.n,0);
++            ok&=nano_prefix(a.b.contents,b.b.contents,rows*10*n)==rows*10*n;
++        }
+     }
+     Ref refs[]={w,x,p,ord,a,b,params};
+     for(unsigned i=0;i<sizeof refs/sizeof refs[0];i++) [refs[i].b release];

@@ -1,0 +1,38 @@
+--- a/src/metal/nano.m	2026-12-24 14:09:27
++++ b/src/metal/nano.m	2026-12-24 14:09:27
+@@ -184,6 +184,7 @@
+     s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_ane.metal")];
+ #endif
+ #endif
++    if(getenv("NANO_OPT_DENSE")) s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_opt_dense.metal")];
+     NSError *err=nil;
+     MTLCompileOptions *opts=[MTLCompileOptions new];
+     opts.languageVersion=MTLLanguageVersion4_0;
+@@ -1686,6 +1687,7 @@
+     executeChain(g,steps,end,0);
+ }
+ #include "nano_checks.inc"
++#include "../../bench/nano_opt_dense.inc"
+ // Exercise sparse selection at the context boundary without loading the weights.
+ static void testIndex(void){
+     Ref scores=scratch(CTX),indices=scratch(2048);
+@@ -2454,6 +2456,11 @@
+         }
+         require(changed==20,"unexpected escape matrix count");
+     }
++#endif
++#ifdef NANO_OPT_DENSE_COMPARE
++    // Same start for every arm: no cached prefix, no pre-encoded step.
++    dropPrepared();previous=0;
++    selectOptDense([req[@"experiment"] unsignedIntValue]);
+ #endif
+ #ifdef NANO_ROW12_COMPARE
+     unsigned rowMode=[req[@"experiment"] unsignedIntValue];
+@@ -3060,6 +3067,7 @@
+             require(mtpReference!=NULL,"MTP reference history");
+         }
+ #endif
++        if(getenv("NANO_OPT_DENSE")) initOptDense();
+         if(getenv("NANO_SCHEDULE")) schedule=atoi(getenv("NANO_SCHEDULE"));
+         require(schedule<=31 && !(schedule && (profileDecode || profile)),"invalid schedule or profiling combination");
+         if(schedule){
