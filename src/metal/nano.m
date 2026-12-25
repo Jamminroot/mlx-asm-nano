@@ -204,6 +204,7 @@ static void compile(int testTree) {
     s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_long41.metal")];
 #ifdef NANO_NATIVE_MTP
     s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_fast43.metal")];
+    if(getenv("NANO_QUANT")) s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_quant43.metal")];
     if(getenv("NANO_HEAD6")) s=[s stringByAppendingFormat:@"\n%@",source(@"bench/nano_vhead.metal")];
 #endif
 #endif
@@ -3026,6 +3027,9 @@ static void bootDense(unsigned batch){
 #else
 #define bootMark(name) ((void)0)
 #endif
+#ifdef NANO_NATIVE_MTP
+#include "../../bench/nano_quant43.inc"
+#endif
 int main(int argc,char **argv){
     @autoreleasepool {
         bootMark("start");
@@ -3143,6 +3147,9 @@ int main(int argc,char **argv){
         }
 #endif
         build();
+#ifdef NANO_NATIVE_MTP
+        quantDense();
+#endif
         bootMark("build");
         if(getenv("NANO_MQA_EXACT") || getenv("NANO_SHORT_EXACT")) initPromptMQA();
         if(expertLimit && !promptMQA) expertLimit=denseLimit=0;
@@ -3179,6 +3186,9 @@ int main(int argc,char **argv){
             planDecode(&single,0);
             if(draftPath) planDecode(&verify,1);
         }
+#ifdef NANO_NATIVE_MTP
+        quantGates();
+#endif
 #ifdef NANO_MTP_BENCH
         initLong();
 #endif

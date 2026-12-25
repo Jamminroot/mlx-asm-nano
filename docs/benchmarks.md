@@ -5,8 +5,8 @@ Decode speed of NemoChonk Nano 95B-A7B in different engines on one Mac,
 alternatives when conditions are as equal as we can make them.
 
 In short: with full-size BF16 dense weights this fork is the fastest of the
-engines tested. Upstream mlx-asm in its default mode, which compresses dense
-weights, is faster than this fork.
+engines tested. Upstream mlx-asm compresses dense weights by default and is
+faster than that. With the same kind of compression this fork leads again.
 
 vLLM is missing because vllm-metal has no support for this model.
 
@@ -152,6 +152,40 @@ Several runs of this fork first failed to start in window C. Its memory
 check does not count file cache in active use as free, and the other engines
 had left about 100 GB of it. One run was made after dropping that cache; all
 three gave the same speed.
+
+## Results: 8-bit and 4-bit dense weights in this fork
+
+`NANO_QUANT=8` stores the large projections as 8-bit integers, one scale per
+32 weights. `NANO_QUANT=4` uses 4 bits for attention, recurrent gates and
+shared experts and 8 bits for the rest, the same split as upstream's
+default. Both apply to decoding only: prompts still run with BF16 weights,
+which upstream does not do. The output head, routers and experts are
+unchanged. Dense weights read while decoding shrink to 3.27 and 1.93 GiB.
+
+Window D, 30 s pauses, in this order: BF16, 8, 4, upstream, 4, 8, BF16,
+upstream, 8, 4. This fork was timed at the worker, upstream over HTTP.
+
+| Engine | Runs | Mean | Against BF16 | Prompts won |
+|---|---|---:|---:|---:|
+| This fork, BF16 | 100.1, 99.9 | 100.0 | | |
+| This fork, 8-bit | 124.1, 122.0, 128.9 | 124.9 | +24.9% (+19.2 to +29.9%) | 12 of 12 |
+| **This fork, 4-bit** | 133.6, 146.1, 145.1 | **141.4** | +41.3% (+36.0 to +46.1%) | 12 of 12 |
+| Upstream, default | 120.8, 124.5 | 122.7 | | |
+
+This fork with 4-bit weights is 15.3% faster than upstream's default (+9.8 to
++20.0%) and wins 11 of 12 prompts.
+
+**How far the answers move.** We took the BF16 answers, cut each at 15
+places, let each mode continue for 17 tokens and compared tokens until the
+first difference. BF16 matched itself on 2880 of 2880, 8-bit on 2614 of 2649
+(98.7%), 4-bit on 1787 of 1897 (94.2%). This says how often the next token
+changes, not whether the new one is worse. We could not run the same check on
+upstream.
+
+**The prompt behind upstream's 183.2 tok/s.** Upstream publishes 183.2 for
+the single prompt `b1_math_proof`, 128 tokens, on an M3 Ultra with 60 GPU
+cores. On this Mac, with low reasoning effort, upstream gave 136, this fork
+109 with BF16, 135 with 8-bit and 162 with 4-bit weights.
 
 ## Check against published inferrax numbers
 

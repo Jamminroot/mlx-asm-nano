@@ -8,39 +8,35 @@ The base is upstream commit [`aa952e7`](https://github.com/lintware/mlx-asm/comm
 
 **What is added**
 
-- A Nano worker in ARM64 assembly and Metal 4 (`src/metal/nano*`, `src/aarch64/nano*`). Dense weights stay BF16 and experts stay MXFP4, with no further lossy quantization of target weights.
+- A Nano worker in ARM64 assembly and Metal 4 (`src/metal/nano*`, `src/aarch64/nano*`). By default dense weights stay BF16 and experts stay MXFP4, with no further lossy quantization of target weights. 8-bit and 4-bit dense weights are optional.
 - Speculative decoding with the model's own MTP head. It verifies a small tree of candidates per step and adapts its shape. Sampling with temperature is supported.
 - The next step is encoded while the GPU is busy, long-context index selection runs in parallel, and prompt checkpoints survive edited history. Contexts reach 65536 tokens.
 - A Rust server (`tools/nano-server`) with an OpenAI-style API that switches between Qwen4 and Nano.
 
 **Measured on one MacBook Pro, M5 Max (40-core GPU, 128 GB), macOS 27.3, 25 December 2026**
 
-Same 12 prompts (code, prose and math in English and Russian), 513 generated tokens, greedy decoding, one request at a time. Every row except "no drafts" uses the model's own MTP drafts.
+Same 12 prompts (code, prose and math in English and Russian), 513 generated tokens, greedy decoding, one request at a time. All engines use the model's own MTP drafts unless noted.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/engines-dark.svg">
   <img alt="Decode speed by engine, grouped by dense weight size. The numbers are in the table below." src="docs/benchmarks/engines-light.svg">
 </picture>
 
-| Engine | Dense weights | Experts | Decode, tok/s |
-|---|---|---|---:|
-| **This fork** | BF16 | 4-bit | **105.4** |
-| [inferrax](https://github.com/erfanzar/inferrax) `--quant bf16` | BF16 | 3-bit | 70.1 |
-| [Upstream mlx-asm](https://github.com/lintware/mlx-asm), BF16 mode | BF16 | 4-bit | 56.9 |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp), no drafts | BF16 | 4-bit | 42.7 |
-| llama.cpp, MTP | BF16 | 4-bit | 48.9 |
-| MLX ([oMLX](https://github.com/jundot/omlx)) | BF16 | 4-bit | 47.6 |
-| Upstream mlx-asm, 8-bit mode | 8-bit | 4-bit | 108.9 |
-| MLX (oMLX), oQ3e checkpoint | 8-bit | 3-bit | 98.7 |
-| inferrax, default | 8-bit, few BF16 | 3-bit | 94.7 |
-| **Upstream mlx-asm, default** | 8-bit and 4-bit | 4-bit | **122.6** |
-| inferrax `--quant mxfp4` | mostly 4-bit | 3-bit | 111.5 |
-| vLLM (vllm-metal) | | | not supported |
+| Decode, tok/s | Full-size dense weights (BF16) | 8-bit dense | 4-bit dense, partly or mostly |
+|---|---:|---:|---:|
+| **This fork** | **105.4** | **124.9** | **141.4** |
+| [Upstream mlx-asm](https://github.com/lintware/mlx-asm) | 56.9 | 108.9 | 122.6 (its default) |
+| [inferrax](https://github.com/erfanzar/inferrax) (3-bit experts) | 70.1 | 94.7 (its default) | 111.5 |
+| MLX ([oMLX](https://github.com/jundot/omlx)) | 47.6 | 98.7 (3-bit experts) | not measured |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | 48.9 (42.7 without drafts) | not measured | not measured |
+| vLLM (vllm-metal) | no support for Nano | no support | no support |
 
-- **With full-size BF16 dense weights this fork is the fastest here**: 1.9 times upstream and 2.2 times llama.cpp and MLX.
-- **If you accept compressed dense weights, upstream's default mode is faster**, by about 16%. Its 8-bit mode is level with this fork. We did not measure what the compression does to answer quality.
-- It is one machine and one set of prompts. Compressed weights change the text, and the text affects speed. inferrax was measured in a separate session, where this fork gave 100.7, and ran below its published numbers for a reason we did not find.
-- With sampling at temperature 1 this fork decodes the same prompts at about 88 tok/s.
+Experts are 4-bit unless noted. The default of this fork is full-size weights; `NANO_QUANT=8` or `4` compresses the dense weights used for decoding.
+
+- **Compression changes answers.** With 8-bit weights the next token matches the full-size model 98.7% of the time, with 4-bit weights 94.2%. We have not measured what that does to answer quality, for this fork or for the others.
+- It is one machine and one set of prompts, and different weights give different text, which affects speed. The cells come from several sessions: in the session of the 8-bit and 4-bit runs the full-size mode gave 100.0 and upstream's default 122.7.
+- inferrax ran below its published numbers here, for a reason we did not find.
+- With sampling at temperature 1 this fork decodes the same prompts at about 88 tok/s with full-size weights.
 
 What was measured, how, and what is not equal: [docs/benchmarks.md](docs/benchmarks.md).
 
@@ -68,6 +64,7 @@ export NANO_ESC12=1 NANO_HISTORY_EXACT=1 NANO_SHORT_EXACT=1 NANO_UP2=1 NANO_TAP_
    NANO_FORK_HIGH=128 NANO_DIRECT_DOWN=1 NANO_VHEAD=1 NANO_YIELD=3 NANO_AUTOLOAD=1 \
    NANO_LONG=1 NANO_LONG_DRAFT=1 NANO_CHECKPOINT=1 NANO_PREPARE=1 NANO_FAST43=7
 export NANO_MTP_PATH=/path/to/NemoChonk-Nano-95B-A7B-Preview-MXFP4.gguf
+# optional, faster but not the same answers: export NANO_QUANT=8   (or 4)
 ```
 
 **Model files**

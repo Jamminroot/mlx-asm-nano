@@ -133,6 +133,8 @@ Lmetal_draft:
 #ifdef NANO_NATIVE_MTP
     .byte 10
     .incbin "bench/nano_fast43.metal"
+    .byte 10
+    .incbin "bench/nano_quant43.metal"
 #endif
 #endif
 Lmetal_sparse:
