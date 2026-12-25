@@ -2,7 +2,7 @@
 
 **NemoChonk Nano 95B-A7B on Apple M5, in ARM64 assembly and Metal 4.**
 
-Fork of [lintware/mlx-asm](https://github.com/lintware/mlx-asm). The [original README](UPSTREAM_README.md) is kept unchanged. Its benchmarks and images show other models on an M3 Ultra and an Intel laptop, measured by the upstream authors; we have not repeated them. Its size and zero-dependency claims do not cover the Nano worker and the Rust server added here.
+Based on [lintware/mlx-asm](https://github.com/lintware/mlx-asm), now a separate repository. The [original README](UPSTREAM_README.md) is kept unchanged. Its benchmarks and images show other models on an M3 Ultra and an Intel laptop, measured by the upstream authors; we have not repeated them. Its size and zero-dependency claims do not cover the Nano worker and the Rust server added here.
 
 The base is upstream commit [`aa952e7`](https://github.com/lintware/mlx-asm/commit/aa952e7bf4402f190ce26a6c2e10cbb42febe4a6). The C11/assembly engine, the Qwen4 and Qwen3 backends and their benchmarks are the work of the upstream authors. Upstream later wrote its own, separate Nano engine; this one does not share code with it.
 
