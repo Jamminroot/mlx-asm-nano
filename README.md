@@ -1,21 +1,16 @@
 # mlx-asm-nano
 
-**NemoChonk Nano 95B-A7B on Apple M5, in ARM64 assembly and Metal 4.**
+**NemoChonk Nano 95B-A7B on an Apple M5 laptop, at over 100 tokens per second with full-size dense weights.** ARM64 assembly, Metal 4 and a small Rust server.
 
-Based on [lintware/mlx-asm](https://github.com/lintware/mlx-asm), now a separate repository. The [original README](UPSTREAM_README.md) is kept unchanged. Its benchmarks and images show other models on an M3 Ultra and an Intel laptop, measured by the upstream authors; we have not repeated them. Its size and zero-dependency claims do not cover the Nano worker and the Rust server added here.
+- **Full precision by default.** Dense weights stay BF16 and experts stay in the 4-bit MXFP4 format Mistral ships. 8-bit and 4-bit dense weights are one flag away.
+- **Tree speculation** with the model's own MTP head. Each step verifies a small tree of candidates and adapts its shape. Sampling with temperature works too.
+- **The GPU rarely waits.** The next step is encoded while the current one runs, and long-context index selection runs in parallel.
+- **Contexts up to 65536 tokens**, with prompt checkpoints that survive edited history.
+- **OpenAI-style API** from a Rust server that switches between Nano and Qwen4.
 
-The base is upstream commit [`aa952e7`](https://github.com/lintware/mlx-asm/commit/aa952e7bf4402f190ce26a6c2e10cbb42febe4a6). The C11/assembly engine, the Qwen4 and Qwen3 backends and their benchmarks are the work of the upstream authors. Upstream later wrote its own, separate Nano engine; this one does not share code with it.
+## Speed
 
-**What is added**
-
-- A Nano worker in ARM64 assembly and Metal 4 (`src/metal/nano*`, `src/aarch64/nano*`). By default dense weights stay BF16 and experts stay MXFP4, with no further lossy quantization of target weights. 8-bit and 4-bit dense weights are optional.
-- Speculative decoding with the model's own MTP head. It verifies a small tree of candidates per step and adapts its shape. Sampling with temperature is supported.
-- The next step is encoded while the GPU is busy, long-context index selection runs in parallel, and prompt checkpoints survive edited history. Contexts reach 65536 tokens.
-- A Rust server (`tools/nano-server`) with an OpenAI-style API that switches between Qwen4 and Nano.
-
-**Measured on one MacBook Pro, M5 Max (40-core GPU, 128 GB), macOS 27.3, 25 December 2026**
-
-Same 12 prompts (code, prose and math in English and Russian), 513 generated tokens, greedy decoding, one request at a time. All engines use the model's own MTP drafts unless noted.
+MacBook Pro, M5 Max (40-core GPU, 128 GB), macOS 27.3, 25 December 2026. The same 12 prompts (code, prose and math in English and Russian), 513 generated tokens, greedy decoding, one request at a time. All engines use the model's own MTP drafts unless noted.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/engines-dark.svg">
@@ -24,23 +19,23 @@ Same 12 prompts (code, prose and math in English and Russian), 513 generated tok
 
 | Decode, tok/s | Full-size dense weights (BF16) | 8-bit dense | 4-bit dense, partly or mostly |
 |---|---:|---:|---:|
-| **This fork** | **105.4** | **124.9** | **141.4** |
-| [Upstream mlx-asm](https://github.com/lintware/mlx-asm) | 56.9 | 108.9 | 122.6 (its default) |
-| [inferrax](https://github.com/erfanzar/inferrax) (3-bit experts) | 70.1 | 94.7 (its default) | 111.5 |
+| **mlx-asm-nano** | **105.4** (default) | **124.9** | **141.4** |
+| [mlx-asm](https://github.com/lintware/mlx-asm) | 56.9 | 108.9 | 122.6 (default) |
+| [inferrax](https://github.com/erfanzar/inferrax) (3-bit experts) | 70.1 | 94.7 (default) | 111.5 |
 | MLX ([oMLX](https://github.com/jundot/omlx)) | 47.6 | 98.7 (3-bit experts) | not measured |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | 48.9 (42.7 without drafts) | not measured | not measured |
 | vLLM (vllm-metal) | no support for Nano | no support | no support |
 
-Experts are 4-bit unless noted. The default of this fork is full-size weights; `NANO_QUANT=8` or `4` compresses the dense weights used for decoding.
+Experts are 4-bit unless noted.
 
-- **Compression changes answers.** With 8-bit weights the next token matches the full-size model 98.7% of the time, with 4-bit weights 94.2%. We have not measured what that does to answer quality, for this fork or for the others.
-- It is one machine and one set of prompts, and different weights give different text, which affects speed. The cells come from several sessions: in the session of the 8-bit and 4-bit runs the full-size mode gave 100.0 and upstream's default 122.7.
+- **Compression changes answers.** With 8-bit weights the next token matches the full-size model 98.7% of the time, with 4-bit weights 94.2%. We have not measured what that does to answer quality, here or in the other engines.
+- It is one machine and one set of prompts, and different weights give different text, which affects speed. The cells come from several sessions: in the session of the 8-bit and 4-bit runs, full-size weights gave 100.0 and mlx-asm's default 122.7.
 - inferrax ran below its published numbers here, for a reason we did not find.
-- With sampling at temperature 1 this fork decodes the same prompts at about 88 tok/s with full-size weights.
+- With sampling at temperature 1, full-size weights decode the same prompts at about 88 tok/s.
 
 What was measured, how, and what is not equal: [docs/benchmarks.md](docs/benchmarks.md).
 
-**Build**
+## Build
 
 ```bash
 make nano-mtp-wire
@@ -48,9 +43,9 @@ cp build/nano-mtp-wire build/mlx-asm-nano
 cargo build --release --locked --manifest-path tools/nano-server/Cargo.toml
 ```
 
-It needs an Apple M5 with Metal 4, enough memory for about 60 GB of weights plus caches, and the exact GGUF files named in [docs/nano.md](docs/nano.md), which also lists the runtime flags. This is a personal research project: expect sharp edges.
+It needs an Apple M5 with Metal 4, enough memory for about 60 GB of weights plus caches, and the exact GGUF files named in [docs/nano.md](docs/nano.md), which also lists the runtime flags.
 
-**Run**
+## Run
 
 The speed above needs all of these flags; most are off by default. This is the environment of the measured build:
 
@@ -67,7 +62,7 @@ export NANO_MTP_PATH=/path/to/NemoChonk-Nano-95B-A7B-Preview-MXFP4.gguf
 # optional, faster but not the same answers: export NANO_QUANT=8   (or 4)
 ```
 
-**Model files**
+## Model files
 
 The worker needs two downloads, about 120 GB in total. Use these exact revisions: `ggml-org` later replaced its file with a different one under the same name.
 
@@ -80,4 +75,12 @@ MXFP4 is the 4-bit format Mistral ships the experts in, so the name does not mea
 
 [docs/nano.md](docs/nano.md) explains each flag, the worker protocol and the server arguments.
 
-**Licence.** Upstream has not published a licence ([request](https://github.com/lintware/mlx-asm/issues/7)), so this fork cannot grant rights to upstream code. Ask the upstream authors before reusing it outside GitHub. Model weights are not included and have their own licences.
+## Status
+
+A personal research project, tested on one M5 Max. Expect sharp edges.
+
+## Credits and licence
+
+mlx-asm-nano grew out of [mlx-asm](https://github.com/lintware/mlx-asm) by lintware, at commit [`aa952e7`](https://github.com/lintware/mlx-asm/commit/aa952e7bf4402f190ce26a6c2e10cbb42febe4a6), and still contains its code. The C11 and assembly engine and the Qwen4 and Qwen3 backends are the work of its authors; their README is kept in [MLX_ASM_README.md](MLX_ASM_README.md). The Nano worker (`src/metal/nano*`, `src/aarch64/nano*`) and the Rust server (`tools/nano-server`) were written here. mlx-asm later gained its own, separate Nano engine, which is the one in the table.
+
+mlx-asm has no published licence ([request](https://github.com/lintware/mlx-asm/issues/7)), so this repository cannot grant rights to that code. Ask its authors before reusing it. Model weights are not included and have their own licences.

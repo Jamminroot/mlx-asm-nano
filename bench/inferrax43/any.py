@@ -1,10 +1,10 @@
 """OUT ENGINE PASSES [limit_cases]. Times any engine over its HTTP chat stream.
 
-ENGINE: fork, llama, llama-mtp1, up, up-q8, up-bf16, omlx or omlx-mtp.
+ENGINE: nano, llama, llama-mtp1, asm, asm-q8, asm-bf16, omlx or omlx-mtp.
 Paths come from the environment, only for the engine in use:
-  fork         MLXASM_ROOT and the NANO_* flags; QWEN_WORKER, QWEN_GGUF
+  nano         MLXASM_ROOT and the NANO_* flags; QWEN_WORKER, QWEN_GGUF
   llama*       LLAMA_SERVER, NANO_MTP_PATH (the MXFP4 GGUF)
-  up*          UPSTREAM (checkout), UPSTREAM_MODEL (Mistral safetensors)
+  asm*         MLX_ASM (checkout), MLX_ASM_MODEL (Mistral safetensors)
   omlx*        OMLX (program), OMLX_MODELS (parent folder), OMLX_MODEL (name)
 """
 import sys,os,json,subprocess as sp,time,urllib.request as U,urllib.error
@@ -15,11 +15,11 @@ env=dict(E); cwd=None; model='nano'
 L=[E.get('LLAMA_SERVER'),'--host','127.0.0.1','--port',str(P),'-c','8192','-np','1','-ngl','all','-fa','on','-lm','none','--jinja','--chat-template-kwargs','{"reasoning_effort":"low"}']
 if eng=='llama': cmd=L+['-m',E['NANO_MTP_PATH']]
 elif eng.startswith('llama-mtp'): cmd=L+['-m',E['NANO_MTP_PATH'],'--spec-type','draft-mtp','--spec-draft-n-max',eng[9:] or '3']
-elif eng.startswith('up'):
-    cwd=E['UPSTREAM']; cmd=['build/mlx-asm',E['UPSTREAM_MODEL'],'--backend','metal','--serve','--host','127.0.0.1','--port',str(P),'--ctx','8192']
-    if eng=='up-q8': env['MLXASM_NC_Q4S_DENSE']='0'
-    if eng=='up-bf16': env['MLXASM_NC_QUANT']='bf16'; env['MLXASM_NC_Q4S_DENSE']='0'
-elif eng=='fork':
+elif eng.startswith('asm'):
+    cwd=E['MLX_ASM']; cmd=['build/mlx-asm',E['MLX_ASM_MODEL'],'--backend','metal','--serve','--host','127.0.0.1','--port',str(P),'--ctx','8192']
+    if eng=='asm-q8': env['MLXASM_NC_Q4S_DENSE']='0'
+    if eng=='asm-bf16': env['MLXASM_NC_QUANT']='bf16'; env['MLXASM_NC_Q4S_DENSE']='0'
+elif eng=='nano':
     env.pop('NANO_WIRE',None); env['MLXASM_API_KEY']='x'; model='nemochonk-nano-95b-a7b'
     cmd=[env['MLXASM_ROOT']+'/build/nano-server',E['QWEN_WORKER'],E['QWEN_GGUF'],'--ctx','65536','--host','127.0.0.1','--port',str(P),'--serve']
 elif eng.startswith('omlx'):

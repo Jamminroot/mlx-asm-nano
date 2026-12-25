@@ -1,12 +1,12 @@
 # What was measured and how
 
 Decode speed of NemoChonk Nano 95B-A7B in different engines on one Mac,
-25 December 2026. The question was whether this fork is faster than the
+25 December 2026. The question was whether mlx-asm-nano is faster than the
 alternatives when conditions are as equal as we can make them.
 
-In short: with full-size BF16 dense weights this fork is the fastest of the
-engines tested. Upstream mlx-asm compresses dense weights by default and is
-faster than that. With the same kind of compression this fork leads again.
+In short: with full-size BF16 dense weights mlx-asm-nano is the fastest of the
+engines tested. mlx-asm compresses dense weights by default and is
+faster than that. With the same kind of compression mlx-asm-nano leads again.
 
 vLLM is missing because vllm-metal has no support for this model.
 
@@ -22,14 +22,14 @@ if macOS reported normal memory pressure.
   three coding tasks, six pieces of prose or design writing, three maths
   problems; six are in English and six in Russian.
 - One user message, `reasoning_effort` low, no system prompt. Prompt lengths
-  are 68 to 153 tokens and equal in every engine except upstream mlx-asm,
+  are 68 to 153 tokens and equal in every engine except mlx-asm,
   whose tokenizer gives up to 4 tokens more.
 - 513 generated tokens per prompt. All runs reached the limit.
 - Greedy decoding, one request at a time. inferrax always decodes greedily
   and ignores a requested temperature, so greedy is the only common mode.
 
 These prompts were also used to check speed changes during development of
-this fork, so they are not blind for us. The fork was not tuned for greedy
+mlx-asm-nano, so they are not blind for us. It was not tuned for greedy
 decoding.
 
 ## Metric
@@ -42,9 +42,9 @@ Intervals come from 5000 resamplings of the 12 prompts. They show how much
 the result depends on the choice of prompts, and do not cover differences
 between runs, machines or versions.
 
-## Engines: this fork and inferrax
+## Engines: mlx-asm-nano and inferrax
 
-| | This fork | inferrax |
+| | mlx-asm-nano | inferrax |
 |---|---|---|
 | Version | `nano-asm43-fast`, `NANO_FAST43=7` | [`73e8659`](https://github.com/erfanzar/inferrax/tree/73e8659) |
 | Weights | Unsloth UD-Q8_K_XL GGUF at `230bd636` | `mlx-community/NemoChonk-Nano-95B-A7B-Preview-oQ3e-mtp` at `f5391b32` |
@@ -65,14 +65,14 @@ same amount of dense data, but does not restore precision lost earlier.
 ## What is not equal
 
 - **Experts.** The fast path of inferrax accepts 2-bit and 3-bit experts
-  only. It reads less data per token than this fork.
+  only. It reads less data per token than mlx-asm-nano.
 - **Text.** Different weights give different answers. Speculation gains more
   on predictable text, so speed depends on the answer.
-- **Interface.** In windows A and B this fork was timed at the worker,
+- **Interface.** In windows A and B mlx-asm-nano was timed at the worker,
   without its HTTP server. In window C it ran over HTTP like the others and
   was no slower, so this did not favour it.
-- **Drafts.** Upstream mlx-asm also drafts from repeated text (n-gram
-  lookup), which this fork does not do for Nano.
+- **Drafts.** mlx-asm also drafts from repeated text (n-gram
+  lookup), which mlx-asm-nano does not do for Nano.
 - **Warm-up.** inferrax saw every prompt in advance. This favours inferrax.
 
 ## Order and heat
@@ -86,9 +86,9 @@ pauses. macOS reported no thermal warning in any window.
 
 ## Results: inferrax
 
-| Engine | Window A | Window B | This fork is faster by | Prompts won |
+| Engine | Window A | Window B | mlx-asm-nano is faster by | Prompts won |
 |---|---:|---:|---:|---:|
-| **This fork** | 101.9, 93.0 | 104.6, 98.3, 99.2 (mean **100.7**) | | |
+| **mlx-asm-nano** | 101.9, 93.0 | 104.6, 98.3, 99.2 (mean **100.7**) | | |
 | inferrax native | 91.4 | 94.7 | +6.3% (+2.4 to +10.9%) | 9 of 12 |
 | inferrax bf16 | 70.1 | 70.1 | +43.5% (+38.8 to +49.4%) | 12 of 12 |
 | inferrax mxfp4 | | 111.5 | -9.8% (-13.2 to -5.8%) | 0 of 12 |
@@ -96,20 +96,20 @@ pauses. macOS reported no thermal warning in any window.
 Speeds are tokens per second. Every request is in
 [`benchmarks/2026-12-25.csv`](benchmarks/2026-12-25.csv).
 
-- With dense weights of equal size this fork is clearly faster.
+- With dense weights of equal size mlx-asm-nano is clearly faster.
 - Against the default 8-bit mode the lead is small. In window A the slower
-  fork run won only 6 of 12 prompts.
+mlx-asm-nano run won only 6 of 12 prompts.
 - With 4-bit dense weights inferrax is faster. Its own measurements show
   86.5% top-1 agreement with its 8-bit default for that mode.
 - With a 28672 MiB expert cache, the largest in the inferrax benchmark,
   changing prompts kept causing disk reads and native fell to 59.4 tok/s.
   With 49152 MiB it did not.
 
-## Engines: llama.cpp, MLX, upstream mlx-asm
+## Engines: llama.cpp, MLX, mlx-asm
 
 All ran in window C over HTTP streams, one short untimed request first.
 
-| | llama.cpp | MLX | Upstream mlx-asm |
+| | llama.cpp | MLX | mlx-asm |
 |---|---|---|---|
 | Version | `5090ef2` | oMLX 0.8.9, MLX 0.32.5 | [`118a81f`](https://github.com/lintware/mlx-asm/tree/118a81f) |
 | Weights | the MXFP4 GGUF from the [README](../README.md) | `Duckets` MLX MXFP4 at `e53ffbfe`; oQ3e as for inferrax | Mistral original at `001e8a39` |
@@ -121,58 +121,59 @@ All ran in window C over HTTP streams, one short untimed request first.
   --spec-draft-n-max 1`. Depth 1 was the fastest of 1, 2 and 3 in a short
   trial.
 - oMLX: MTP switched on in the model settings, `--no-cache`.
-- Upstream: the default stores dense weights as 8-bit, with attention
+- mlx-asm: the default stores dense weights as 8-bit, with attention
   matrices as 4-bit. `MLXASM_NC_Q4S_DENSE=0` keeps all of them 8-bit.
   Adding `MLXASM_NC_QUANT=bf16` keeps BF16.
 
-## Results: llama.cpp, MLX, upstream mlx-asm
+## Results: llama.cpp, MLX, mlx-asm
 
-| Engine | Dense / experts | Runs | Mean | This fork is faster by | Prompts won |
+| Engine | Dense / experts | Runs | Mean | mlx-asm-nano is faster by | Prompts won |
 |---|---|---|---:|---:|---:|
-| **This fork** | BF16 / 4-bit | 105.6, 105.5, 105.2 | **105.4** | | |
+| **mlx-asm-nano** | BF16 / 4-bit | 105.6, 105.5, 105.2 | **105.4** | | |
 | llama.cpp, no drafts | BF16 / 4-bit | 42.7 | 42.7 | +147% (+129 to +169%) | 12 of 12 |
 | llama.cpp, MTP | BF16 / 4-bit | 48.9 | 48.9 | +116% (+102 to +133%) | 12 of 12 |
 | oMLX, no drafts | BF16 / 4-bit | 40.6 | 40.6 | +160% (+142 to +182%) | 12 of 12 |
 | oMLX, MTP | BF16 / 4-bit | 47.6 | 47.6 | +121% (+112 to +132%) | 12 of 12 |
 | oMLX, MTP, oQ3e | 8-bit / 3-bit | 98.7 | 98.7 | +6.8% (+0.6 to +14.2%) | 9 of 12 |
-| upstream, BF16 | BF16 / 4-bit | 59.7, 54.3 | 56.9 | +85% (+77 to +95%) | 12 of 12 |
-| upstream, 8-bit | 8-bit / 4-bit | 108.6, 107.2, 110.9 | 108.9 | -3.1% (-8.8 to +2.9%) | 6 of 12 |
-| upstream, default | 8 and 4-bit / 4-bit | 125.7, 121.9, 120.2 | 122.6 | -14.0% (-18.7 to -9.0%) | 1 of 12 |
+| mlx-asm, BF16 | BF16 / 4-bit | 59.7, 54.3 | 56.9 | +85% (+77 to +95%) | 12 of 12 |
+| mlx-asm, 8-bit | 8-bit / 4-bit | 108.6, 107.2, 110.9 | 108.9 | -3.1% (-8.8 to +2.9%) | 6 of 12 |
+| mlx-asm, default | 8 and 4-bit / 4-bit | 125.7, 121.9, 120.2 | 122.6 | -14.0% (-18.7 to -9.0%) | 1 of 12 |
 
-- With the same BF16 dense weights and 4-bit experts this fork leads on
+- With the same BF16 dense weights and 4-bit experts mlx-asm-nano leads on
   every prompt.
-- Against upstream's 8-bit mode there is no clear winner.
-- Upstream's default mode wins on 11 of 12 prompts. Its dense weights are
+- Full-size weights here against 8-bit weights in mlx-asm: no clear winner.
+- Against full-size weights here, mlx-asm's default mode wins on 11 of 12
+  prompts. Its dense weights are
   smaller; we did not check how that affects answers.
-- This fork gave the same text in all three runs. The BF16 engines share
+- mlx-asm-nano gave the same text in all three runs. The BF16 engines share
   the first few hundred characters with it and then drift apart, as expected
   from different rounding.
 
-Several runs of this fork first failed to start in window C. Its memory
+Several runs of mlx-asm-nano first failed to start in window C. Its memory
 check does not count file cache in active use as free, and the other engines
 had left about 100 GB of it. One run was made after dropping that cache; all
 three gave the same speed.
 
-## Results: 8-bit and 4-bit dense weights in this fork
+## Results: 8-bit and 4-bit dense weights in mlx-asm-nano
 
 `NANO_QUANT=8` stores the large projections as 8-bit integers, one scale per
 32 weights. `NANO_QUANT=4` uses 4 bits for attention, recurrent gates and
-shared experts and 8 bits for the rest, the same split as upstream's
+shared experts and 8 bits for the rest, the same split as mlx-asm's
 default. Both apply to decoding only: prompts still run with BF16 weights,
-which upstream does not do. The output head, routers and experts are
+which mlx-asm does not do. The output head, routers and experts are
 unchanged. Dense weights read while decoding shrink to 3.27 and 1.93 GiB.
 
-Window D, 30 s pauses, in this order: BF16, 8, 4, upstream, 4, 8, BF16,
-upstream, 8, 4. This fork was timed at the worker, upstream over HTTP.
+Window D, 30 s pauses, in this order: BF16, 8, 4, mlx-asm, 4, 8, BF16,
+mlx-asm, 8, 4. mlx-asm-nano was timed at the worker, mlx-asm over HTTP.
 
 | Engine | Runs | Mean | Against BF16 | Prompts won |
 |---|---|---:|---:|---:|
-| This fork, BF16 | 100.1, 99.9 | 100.0 | | |
-| This fork, 8-bit | 124.1, 122.0, 128.9 | 124.9 | +24.9% (+19.2 to +29.9%) | 12 of 12 |
-| **This fork, 4-bit** | 133.6, 146.1, 145.1 | **141.4** | +41.3% (+36.0 to +46.1%) | 12 of 12 |
-| Upstream, default | 120.8, 124.5 | 122.7 | | |
+| mlx-asm-nano, BF16 | 100.1, 99.9 | 100.0 | | |
+| mlx-asm-nano, 8-bit | 124.1, 122.0, 128.9 | 124.9 | +24.9% (+19.2 to +29.9%) | 12 of 12 |
+| **mlx-asm-nano, 4-bit** | 133.6, 146.1, 145.1 | **141.4** | +41.3% (+36.0 to +46.1%) | 12 of 12 |
+| mlx-asm, default | 120.8, 124.5 | 122.7 | | |
 
-This fork with 4-bit weights is 15.3% faster than upstream's default (+9.8 to
+mlx-asm-nano with 4-bit weights is 15.3% faster than mlx-asm's default (+9.8 to
 +20.0%) and wins 11 of 12 prompts.
 
 **How far the answers move.** We took the BF16 answers, cut each at 15
@@ -180,11 +181,11 @@ places, let each mode continue for 17 tokens and compared tokens until the
 first difference. BF16 matched itself on 2880 of 2880, 8-bit on 2614 of 2649
 (98.7%), 4-bit on 1787 of 1897 (94.2%). This says how often the next token
 changes, not whether the new one is worse. We could not run the same check on
-upstream.
+mlx-asm.
 
-**The prompt behind upstream's 183.2 tok/s.** Upstream publishes 183.2 for
+**The prompt behind mlx-asm's 183.2 tok/s.** mlx-asm publishes 183.2 for
 the single prompt `b1_math_proof`, 128 tokens, on an M3 Ultra with 60 GPU
-cores. On this Mac, with low reasoning effort, upstream gave 136, this fork
+cores. On this Mac, with low reasoning effort, mlx-asm gave 136, mlx-asm-nano
 109 with BF16, 135 with 8-bit and 162 with 4-bit weights.
 
 ## Check against published inferrax numbers

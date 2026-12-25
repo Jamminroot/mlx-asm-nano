@@ -18,7 +18,7 @@ each; prompt lengths match. inferrax used `--expert-cache-mib 49152
 --lookahead 3 --cc 2`, no prefix cache, and one untimed pass over the same
 prompts. No expert misses occurred in the timed pass. Blocks were 30 s apart.
 
-| Side | tok/s | This fork, decode time | Prompts won |
+| Side | tok/s | nano-asm43-fast, decode time | Prompts won |
 |---|---:|---:|---:|
 | nano-asm43-fast, mean of 3 | 100.7 | | |
 | inferrax native | 94.7 | +6.3% (95% +2.4 to +10.9%) | 9/12 |
