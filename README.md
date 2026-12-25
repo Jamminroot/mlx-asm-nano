@@ -8,7 +8,7 @@
 - **Contexts up to 65536 tokens**, with prompt checkpoints that survive edited history.
 - **OpenAI-style API** from a Rust server that switches between Nano and Qwen4.
 
-## Speed
+## Speed: Nano 95B-A7B
 
 MacBook Pro, M5 Max (40-core GPU, 128 GB), macOS 27.3, 25 December 2026. The same 12 prompts (code, prose and math in English and Russian), 513 generated tokens, greedy decoding, one request at a time. All engines use the model's own MTP drafts unless noted.
 
@@ -33,7 +33,24 @@ Experts are 4-bit unless noted.
 - inferrax ran below its published numbers here, for a reason we did not find.
 - With sampling at temperature 1, full-size weights decode the same prompts at about 88 tok/s.
 
-What was measured, how, and what is not equal: [docs/benchmarks.md](docs/benchmarks.md).
+## Speed: Qwen4-35B-A3B
+
+Same Mac, day, prompts and output length. Here others are faster than we are.
+
+| Decode, tok/s | 8-bit | 4-bit |
+|---|---:|---:|
+| Our Qwen4 build (not in this repository yet) | 138.1 | 175.9 |
+| mlx-asm | 123.6 | 154.7 |
+| MLX (oMLX) | **144.7** | 187.4 |
+| inferrax | 35.3 (slow here, cause unknown) | **196.4** |
+| llama.cpp | 93.6 | 100.3 |
+| vLLM (vllm-metal, no drafts) | 54.8 | 67.9 |
+
+- The first row is a private build with changes that are not published. The Qwen4 engine in this repository is mlx-asm's, from commit `aa952e7`, and was not measured.
+- All engines use a DFlash2 draft model except llama.cpp, where one MTP draft token was the fastest setting we found, and vLLM, which ran without drafts.
+- "4-bit" is a different file and layout in each engine. Answer quality was not measured. Full-size weights were not measured.
+
+What was measured, how, and what is not equal, for both models: [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Build
 
@@ -43,7 +60,9 @@ cp build/nano-mtp-wire build/mlx-asm-nano
 cargo build --release --locked --manifest-path tools/nano-server/Cargo.toml
 ```
 
-It needs an Apple M5 with Metal 4, enough memory for about 60 GB of weights plus caches, and the exact GGUF files named in [docs/nano.md](docs/nano.md), which also lists the runtime flags.
+Plain `make` builds the separate Qwen4 engine, `build/mlx-asm`, and its tests.
+
+Nano needs an Apple M5 with Metal 4, enough memory for about 60 GB of weights plus caches, and the exact GGUF files named in [docs/nano.md](docs/nano.md), which also lists the runtime flags.
 
 ## Run
 

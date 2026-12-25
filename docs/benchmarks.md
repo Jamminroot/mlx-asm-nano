@@ -1,6 +1,7 @@
 # What was measured and how
 
-Decode speed of NemoChonk Nano 95B-A7B in different engines on one Mac,
+Decode speed of NemoChonk Nano 95B-A7B, and further down Qwen4-35B-A3B, in
+different engines on one Mac,
 25 December 2026. The question was whether mlx-asm-nano is faster than the
 alternatives when conditions are as equal as we can make them.
 
@@ -8,7 +9,8 @@ In short: with full-size BF16 dense weights mlx-asm-nano is the fastest of the
 engines tested. mlx-asm compresses dense weights by default and is
 faster than that. With the same kind of compression mlx-asm-nano leads again.
 
-vLLM is missing because vllm-metal has no support for this model.
+vLLM is missing for Nano because vllm-metal has no support for it. On
+Qwen4-35B-A3B, MLX and inferrax are faster than our build.
 
 ## Machine
 
@@ -202,6 +204,54 @@ All came out 14 to 21% lower. We do not know why. The checkpoint is our best
 match: its tensor count is the 1753 given by the author, who does not name
 it. If something on this Mac slows inferrax only, the lead above is
 overstated.
+
+## Qwen4-35B-A3B
+
+The same 12 prompts, 513 tokens, greedy decoding and metric, over HTTP
+streams, with a context of 8192 and thinking left on. Two to four passes over
+all engines, 20 to 25 s pauses. Every request of the complete passes is in
+[`benchmarks/2026-12-25-qwen4.csv`](benchmarks/2026-12-25-qwen4.csv).
+
+| | Version | 8-bit weights | 4-bit weights | Drafts |
+|---|---|---|---|---|
+| our build | private, not published | Q8_0 GGUF | made from Q8_0 at load | DFlash2, 7 tokens |
+| mlx-asm | `118a81f` | Q8_0 GGUF | made from Q8_0 at load | DFlash2, 7 tokens |
+| MLX | oMLX 0.8.9 | `lmstudio-community` MLX 8-bit | `lmstudio-community` MLX 4-bit | DFlash2 |
+| inferrax | `73e8659` | as MLX | as MLX | DFlash2 |
+| llama.cpp | `5090ef2` | Q8_0 GGUF | `ggml-org` Q4_K_M at `3491e7cd` | MTP, 1 token |
+| vLLM | 0.35.0, vllm-metal 0.35.0.dev20261225034346 | as MLX | as MLX | none |
+
+| Engine | 8-bit runs | Mean | 4-bit runs | Mean |
+|---|---|---:|---|---:|
+| our build | 141.4, 134.9 | 138.1 | 175.3, 170.6, 182.3 | 175.9 |
+| mlx-asm | 123.8, 123.4 | 123.6 | 159.5, 150.1 | 154.7 |
+| MLX | 137.4, 152.8 | **144.7** | 193.5, 173.4, 197.2 | 187.4 |
+| inferrax | 37.5, 33.3 | 35.3 | 213.6, 181.4, 196.7 | **196.4** |
+| llama.cpp | 93.2, 94.0 | 93.6 | 105.5, 95.7 | 100.3 |
+| vLLM | 54.8, 54.9 | 54.8 | 68.0, 67.8 | 67.9 |
+
+Our build against the others, with intervals over prompts:
+
+| | 8-bit | 4-bit |
+|---|---|---|
+| mlx-asm | +11.8% (+7.8 to +16.9), 11 of 12 | +13.7% (+6.0 to +20.2), 10 of 12 |
+| MLX | -4.6% (-7.2 to -1.2), 3 of 12 | -6.1% (-9.2 to -1.8), 3 of 12 |
+| inferrax | see below | -10.4% (-13.5 to -7.2), 1 of 12 |
+
+- The gaps to MLX are no larger than the differences between passes of the
+  same engine, up to 14%, so that order could change on another day.
+- **inferrax at 8 bits** looks wrong rather than slow. It kept reading experts
+  from disk and took about 0.9 s to the first token. Short trials with an
+  automatic cache and `--quant` set to `int8`, `mxfp8` and `native` gave 34 to
+  44. We did not find the cause, so do not take 35.3 as its limit.
+- inferrax saw every prompt once before timing, the others did not.
+- llama.cpp: MTP depths 1, 2 and 3 gave 97, 91 and 80 in a short trial, DFlash2
+  with 3, 5 and 7 tokens 91, 83 and 72, no drafts 81.
+- Two early 8-bit passes of our build are left out: our server split
+  characters between stream events and the test client stopped. That server
+  bug is now fixed here; the fix does not touch the speed path.
+- Our Qwen4 build does not repeat its text exactly between runs, even with
+  greedy decoding.
 
 ## Not measured
 

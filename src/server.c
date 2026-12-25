@@ -72,6 +72,37 @@ static void sb_append(sbuf_t *b, const char *s)
     if (s) sb_append_n(b, s, strlen(s));
 }
 
+/* Length of the valid UTF-8 sequence at s, 0 if the bytes are invalid,
+   or -1 if they are a valid start that the end of the buffer cuts short. */
+static int utf8_seq(const char *str, size_t n)
+{
+    const unsigned char *s = (const unsigned char *)str;
+    unsigned char c = s[0], lo = 0x80, hi = 0xBF;
+    int len;
+    if (c < 0x80) return 1;
+    if (c >= 0xC2 && c <= 0xDF) len = 2;
+    else if (c >= 0xE0 && c <= 0xEF) { len = 3; if (c == 0xE0) lo = 0xA0; if (c == 0xED) hi = 0x9F; }
+    else if (c >= 0xF0 && c <= 0xF4) { len = 4; if (c == 0xF0) lo = 0x90; if (c == 0xF4) hi = 0x8F; }
+    else return 0;
+    for (int i = 1; i < len; i++) {
+        if ((size_t)i == n) return -1;
+        if (s[i] < lo || s[i] > hi) return 0;
+        lo = 0x80; hi = 0xBF;
+    }
+    return len;
+}
+
+/* Bytes at the end of s that begin a character whose remaining bytes have not arrived. */
+static size_t utf8_partial_tail(const char *s, size_t n)
+{
+    for (size_t k = 1; k <= 3 && k <= n; k++) {
+        unsigned char c = (unsigned char)s[n - k];
+        if ((c & 0xC0) == 0x80) continue;
+        return c >= 0xC0 && utf8_seq(s + n - k, k) < 0 ? k : 0;
+    }
+    return 0;
+}
+
 static void sb_append_json_str(sbuf_t *b, const char *s, size_t n)
 {
     sb_append_n(b, "\"", 1);
@@ -91,7 +122,12 @@ static void sb_append_json_str(sbuf_t *b, const char *s, size_t n)
                     snprintf(esc, sizeof(esc), "\\u%04x", c);
                     sb_append_n(b, esc, 6);
                 } else {
-                    sb_append_n(b, (const char *)&c, 1);
+                    int len = utf8_seq(s + i, n - i);
+                    if (len > 0) { sb_append_n(b, s + i, (size_t)len); i += (size_t)len - 1; }
+                    else {
+                        sb_append_n(b, "\xEF\xBF\xBD", 3);
+                        if (len < 0) i = n - 1;   /* a cut character is one replacement mark */
+                    }
                 }
                 break;
         }
@@ -1140,6 +1176,8 @@ typedef struct {
     long              created;
     char              tag_buf[16];
     size_t            tag_len;
+    char              utf8_buf[4];   /* start of a character split between tokens */
+    size_t            utf8_len;
     char              tc_tag_buf[16];
     size_t            tc_tag_len;
     sbuf_t            tc_body;
@@ -1637,30 +1675,8 @@ static int process_content_bytes(stream_state_t *st, const char *piece, size_t p
     return rc;
 }
 
-static int stream_token_cb(int32_t token_id, const char *piece, size_t piece_len,
-                           int n_gen, double elapsed_sec, void *user_ctx)
+static int stream_bytes(stream_state_t *st, const char *piece, size_t piece_len)
 {
-    (void)token_id;
-    stream_state_t *st = (stream_state_t *)user_ctx;
-    st->cur_n_gen = n_gen;
-    st->cur_elapsed = elapsed_sec;
-
-    /* Immediately abort GPU generation if client closed the socket (e.g. Stop button / timeout) */
-    if ((n_gen & 15) == 0 && socket_peer_closed(st->fd)) {
-        st->write_err = 1;
-        return 1;
-    }
-
-    /* Send periodic SSE keepalive while buffering large <tool_call> payloads so HTTP idle
-       timeouts never fire and dead peers are detected promptly */
-    if (st->in_tool_call && st->stream && elapsed_sec - st->last_ka_t >= 1.0) {
-        if (send_all(st->fd, ": keepalive\n\n", 13) != 0) {
-            st->write_err = 1;
-            return 1;
-        }
-        st->last_ka_t = elapsed_sec;
-    }
-
     if (!st->in_think) {
         return process_content_bytes(st, piece, piece_len);
     }
@@ -1718,6 +1734,45 @@ static int stream_token_cb(int32_t token_id, const char *piece, size_t piece_len
         rc = emit_chunk(st, 1, th_batch.data, th_batch.len);
     }
     sb_free(&th_batch);
+    return rc;
+}
+
+static int stream_token_cb(int32_t token_id, const char *piece, size_t piece_len,
+                           int n_gen, double elapsed_sec, void *user_ctx)
+{
+    (void)token_id;
+    stream_state_t *st = (stream_state_t *)user_ctx;
+    st->cur_n_gen = n_gen;
+    st->cur_elapsed = elapsed_sec;
+
+    /* Immediately abort GPU generation if client closed the socket (e.g. Stop button / timeout) */
+    if ((n_gen & 15) == 0 && socket_peer_closed(st->fd)) {
+        st->write_err = 1;
+        return 1;
+    }
+
+    /* Send periodic SSE keepalive while buffering large <tool_call> payloads so HTTP idle
+       timeouts never fire and dead peers are detected promptly */
+    if (st->in_tool_call && st->stream && elapsed_sec - st->last_ka_t >= 1.0) {
+        if (send_all(st->fd, ": keepalive\n\n", 13) != 0) {
+            st->write_err = 1;
+            return 1;
+        }
+        st->last_ka_t = elapsed_sec;
+    }
+
+    /* A character can be split between tokens: hold its first bytes until the rest arrives. */
+    size_t held = st->utf8_len;
+    if (held == 0 && utf8_partial_tail(piece, piece_len) == 0) return stream_bytes(st, piece, piece_len);
+    sbuf_t text; sb_init(&text, held + piece_len + 1);
+    sb_append_n(&text, st->utf8_buf, held);
+    sb_append_n(&text, piece, piece_len);
+    size_t tail = utf8_partial_tail(text.data, text.len);
+    size_t ready = text.len - tail;
+    memcpy(st->utf8_buf, text.data + ready, tail);
+    st->utf8_len = tail;
+    int rc = ready ? stream_bytes(st, text.data, ready) : 0;
+    sb_free(&text);
     return rc;
 }
 
@@ -1791,6 +1846,10 @@ static void handle_generation(srv_ctx_t *srv, int fd, const char *body, int is_a
     free(prompt_ids);
 
     /* Flush any partial buffered bytes inside tag_buf / tc_tag_buf / incomplete tc_body */
+    if (st.utf8_len > 0 && !st.write_err) {
+        stream_bytes(&st, st.utf8_buf, st.utf8_len);
+        st.utf8_len = 0;
+    }
     if (st.tag_len > 0 && !st.write_err) {
         emit_chunk(&st, st.in_think, st.tag_buf, st.tag_len);
         st.tag_len = 0;

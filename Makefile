@@ -46,7 +46,8 @@ ifeq ($(UNAME_S),Darwin)
 endif
 
 ifneq ($(ARCH_DIR),)
-  ASM_SRC := $(wildcard $(ARCH_DIR)/*.S)
+  # The nano_* files belong to the Nano engine, which has its own targets below.
+  ASM_SRC := $(filter-out $(ARCH_DIR)/nano_%,$(wildcard $(ARCH_DIR)/*.S))
   ASM_OBJ := $(patsubst $(ARCH_DIR)/%.S,$(BUILD)/asm_%.o,$(ASM_SRC))
 else
   ASM_SRC :=
