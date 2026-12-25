@@ -15,16 +15,34 @@ The base is upstream commit [`aa952e7`](https://github.com/lintware/mlx-asm/comm
 
 **Measured on one MacBook Pro, M5 Max (40-core GPU, 128 GB), macOS 27.3, 25 December 2026**
 
-Same 12 prompts (code, prose and math in English and Russian), 513 generated tokens, greedy decoding, one request at a time. [inferrax](https://github.com/erfanzar/inferrax) `73e8659` had all prompts warmed and enough expert cache to avoid disk reads.
+Same 12 prompts (code, prose and math in English and Russian), 513 generated tokens, greedy decoding, one request at a time. Every row except "no drafts" uses the model's own MTP drafts.
 
-| Engine | Dense weights | Experts | Decode |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/engines-dark.svg">
+  <img alt="Decode speed by engine, grouped by dense weight size. The numbers are in the table below." src="docs/benchmarks/engines-light.svg">
+</picture>
+
+| Engine | Dense weights | Experts | Decode, tok/s |
 |---|---|---|---:|
-| **This fork** (3 runs: 98.3 to 104.6) | BF16 | 4-bit | **100.7 tok/s** |
-| inferrax `--quant bf16` | BF16 | 3-bit | 70.1 tok/s |
-| inferrax, default | 8-bit, few BF16 | 3-bit | 94.7 tok/s |
-| inferrax `--quant mxfp4` | mostly 4-bit | 3-bit | 111.5 tok/s |
+| **This fork** | BF16 | 4-bit | **105.4** |
+| [inferrax](https://github.com/erfanzar/inferrax) `--quant bf16` | BF16 | 3-bit | 70.1 |
+| [Upstream mlx-asm](https://github.com/lintware/mlx-asm), BF16 mode | BF16 | 4-bit | 56.9 |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp), no drafts | BF16 | 4-bit | 42.7 |
+| llama.cpp, MTP | BF16 | 4-bit | 48.9 |
+| MLX ([oMLX](https://github.com/jundot/omlx)) | BF16 | 4-bit | 47.6 |
+| Upstream mlx-asm, 8-bit mode | 8-bit | 4-bit | 108.9 |
+| MLX (oMLX), oQ3e checkpoint | 8-bit | 3-bit | 98.7 |
+| inferrax, default | 8-bit, few BF16 | 3-bit | 94.7 |
+| **Upstream mlx-asm, default** | 8-bit and 4-bit | 4-bit | **122.6** |
+| inferrax `--quant mxfp4` | mostly 4-bit | 3-bit | 111.5 |
+| vLLM (vllm-metal) | | | not supported |
 
-Read this with care: the checkpoints differ, because the fast path of inferrax takes only 2-bit or 3-bit experts, so the generated text differs too. It is one machine, and each inferrax row is one pass. Our copy of inferrax also ran below its published numbers here, for a reason we did not find. inferrax needs far less memory and is faster with 4-bit dense weights. With sampling at temperature 1 this fork decodes the same prompts at about 88 tok/s. What was measured, how, and what is not equal: [docs/benchmarks.md](docs/benchmarks.md).
+- **With full-size BF16 dense weights this fork is the fastest here**: 1.9 times upstream and 2.2 times llama.cpp and MLX.
+- **If you accept compressed dense weights, upstream's default mode is faster**, by about 16%. Its 8-bit mode is level with this fork. We did not measure what the compression does to answer quality.
+- It is one machine and one set of prompts. Compressed weights change the text, and the text affects speed. inferrax was measured in a separate session, where this fork gave 100.7, and ran below its published numbers for a reason we did not find.
+- With sampling at temperature 1 this fork decodes the same prompts at about 88 tok/s.
+
+What was measured, how, and what is not equal: [docs/benchmarks.md](docs/benchmarks.md).
 
 **Build**
 

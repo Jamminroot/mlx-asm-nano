@@ -4,7 +4,7 @@
 #   temp GGUF files in $TMPDIR (NEVER touches real model weights or their page
 #   cache, GPU, running service, or git index).
 # - Runs under both -O2 and ASan+UBSan.
-# - Optional: --patch <path/to/nano_autoload.patch> to apply & verify Claude's
+# - Optional: --patch <path/to/nano_autoload.patch> to apply & verify the
 #   upcoming adaptive loader patch in the same private archive.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

@@ -4,9 +4,11 @@ Decode speed of NemoChonk Nano 95B-A7B in different engines on one Mac,
 25 December 2026. The question was whether this fork is faster than the
 alternatives when conditions are as equal as we can make them.
 
-This page covers finished measurements. llama.cpp, MLX (oMLX) and upstream
-mlx-asm are being measured the same way and will be added here. vLLM will
-not be: vllm-metal has no support for this model.
+In short: with full-size BF16 dense weights this fork is the fastest of the
+engines tested. Upstream mlx-asm in its default mode, which compresses dense
+weights, is faster than this fork.
+
+vLLM is missing because vllm-metal has no support for this model.
 
 ## Machine
 
@@ -20,8 +22,8 @@ if macOS reported normal memory pressure.
   three coding tasks, six pieces of prose or design writing, three maths
   problems; six are in English and six in Russian.
 - One user message, `reasoning_effort` low, no system prompt. Prompt lengths
-  are 68 to 153 tokens and are equal in every engine, so the chat templates
-  agree in length.
+  are 68 to 153 tokens and equal in every engine except upstream mlx-asm,
+  whose tokenizer gives up to 4 tokens more.
 - 513 generated tokens per prompt. All runs reached the limit.
 - Greedy decoding, one request at a time. inferrax always decodes greedily
   and ignores a requested temperature, so greedy is the only common mode.
@@ -40,7 +42,7 @@ Intervals come from 5000 resamplings of the 12 prompts. They show how much
 the result depends on the choice of prompts, and do not cover differences
 between runs, machines or versions.
 
-## Engines
+## Engines: this fork and inferrax
 
 | | This fork | inferrax |
 |---|---|---|
@@ -50,7 +52,7 @@ between runs, machines or versions.
 | Experts | MXFP4, 4-bit | 3-bit |
 | Speculation | MTP head, small tree | MTP head, up to 3 tokens |
 | Warm-up | one other request | every prompt once, untimed |
-| Interface | worker over pipes | HTTP stream |
+| Interface | worker over pipes (HTTP in window C) | HTTP stream |
 
 inferrax ran with `--expert-cache-mib 49152 --lookahead 3 --cc 2
 --max-model-len 16384 --prefix-cache-entries 0`. With that cache no expert
@@ -66,8 +68,11 @@ same amount of dense data, but does not restore precision lost earlier.
   only. It reads less data per token than this fork.
 - **Text.** Different weights give different answers. Speculation gains more
   on predictable text, so speed depends on the answer.
-- **Interface.** This fork was timed at the worker, without its HTTP server.
-  That favours it by a small amount we have not measured.
+- **Interface.** In windows A and B this fork was timed at the worker,
+  without its HTTP server. In window C it ran over HTTP like the others and
+  was no slower, so this did not favour it.
+- **Drafts.** Upstream mlx-asm also drafts from repeated text (n-gram
+  lookup), which this fork does not do for Nano.
 - **Warm-up.** inferrax saw every prompt in advance. This favours inferrax.
 
 ## Order and heat
@@ -76,9 +81,10 @@ Window A ran one block after another with 8 s pauses: fork, bf16, native,
 fork. The second fork run was 9% slower than the first, probably because the
 laptop was hot. Window B therefore used 30 s pauses and this order: native
 with a small cache, fork, fork, native, bf16, fork, mxfp4. The main table
-uses window B. macOS reported no thermal warning in either window.
+below uses window B. Window C covers the other engines, also with 30 s
+pauses. macOS reported no thermal warning in any window.
 
-## Results
+## Results: inferrax
 
 | Engine | Window A | Window B | This fork is faster by | Prompts won |
 |---|---:|---:|---:|---:|
@@ -98,6 +104,54 @@ Speeds are tokens per second. Every request is in
 - With a 28672 MiB expert cache, the largest in the inferrax benchmark,
   changing prompts kept causing disk reads and native fell to 59.4 tok/s.
   With 49152 MiB it did not.
+
+## Engines: llama.cpp, MLX, upstream mlx-asm
+
+All ran in window C over HTTP streams, one short untimed request first.
+
+| | llama.cpp | MLX | Upstream mlx-asm |
+|---|---|---|---|
+| Version | `5090ef2` | oMLX 0.8.9, MLX 0.32.5 | [`118a81f`](https://github.com/lintware/mlx-asm/tree/118a81f) |
+| Weights | the MXFP4 GGUF from the [README](../README.md) | `Duckets` MLX MXFP4 at `e53ffbfe`; oQ3e as for inferrax | Mistral original at `001e8a39` |
+| Dense weights | BF16 | BF16; oQ3e: 8-bit | set at load: see below |
+| Experts | 4-bit | 4-bit; oQ3e: 3-bit | 4-bit |
+| Drafts | MTP, 1 token | MTP | MTP tree and n-gram lookup |
+
+- llama.cpp: `-ngl all -fa on -np 1 -c 8192 --spec-type draft-mtp
+  --spec-draft-n-max 1`. Depth 1 was the fastest of 1, 2 and 3 in a short
+  trial.
+- oMLX: MTP switched on in the model settings, `--no-cache`.
+- Upstream: the default stores dense weights as 8-bit, with attention
+  matrices as 4-bit. `MLXASM_NC_Q4S_DENSE=0` keeps all of them 8-bit.
+  Adding `MLXASM_NC_QUANT=bf16` keeps BF16.
+
+## Results: llama.cpp, MLX, upstream mlx-asm
+
+| Engine | Dense / experts | Runs | Mean | This fork is faster by | Prompts won |
+|---|---|---|---:|---:|---:|
+| **This fork** | BF16 / 4-bit | 105.6, 105.5, 105.2 | **105.4** | | |
+| llama.cpp, no drafts | BF16 / 4-bit | 42.7 | 42.7 | +147% (+129 to +169%) | 12 of 12 |
+| llama.cpp, MTP | BF16 / 4-bit | 48.9 | 48.9 | +116% (+102 to +133%) | 12 of 12 |
+| oMLX, no drafts | BF16 / 4-bit | 40.6 | 40.6 | +160% (+142 to +182%) | 12 of 12 |
+| oMLX, MTP | BF16 / 4-bit | 47.6 | 47.6 | +121% (+112 to +132%) | 12 of 12 |
+| oMLX, MTP, oQ3e | 8-bit / 3-bit | 98.7 | 98.7 | +6.8% (+0.6 to +14.2%) | 9 of 12 |
+| upstream, BF16 | BF16 / 4-bit | 59.7, 54.3 | 56.9 | +85% (+77 to +95%) | 12 of 12 |
+| upstream, 8-bit | 8-bit / 4-bit | 108.6, 107.2, 110.9 | 108.9 | -3.1% (-8.8 to +2.9%) | 6 of 12 |
+| upstream, default | 8 and 4-bit / 4-bit | 125.7, 121.9, 120.2 | 122.6 | -14.0% (-18.7 to -9.0%) | 1 of 12 |
+
+- With the same BF16 dense weights and 4-bit experts this fork leads on
+  every prompt.
+- Against upstream's 8-bit mode there is no clear winner.
+- Upstream's default mode wins on 11 of 12 prompts. Its dense weights are
+  smaller; we did not check how that affects answers.
+- This fork gave the same text in all three runs. The BF16 engines share
+  the first few hundred characters with it and then drift apart, as expected
+  from different rounding.
+
+Several runs of this fork first failed to start in window C. Its memory
+check does not count file cache in active use as free, and the other engines
+had left about 100 GB of it. One run was made after dropping that cache; all
+three gave the same speed.
 
 ## Check against published inferrax numbers
 
@@ -131,6 +185,15 @@ export MLXASM_ROOT=$PWD NANO_SHARD1=... NANO_SHARD2=...
 python3 bench/inferrax43/ours.py /tmp/ours 0 1
 python3 bench/inferrax43/theirs.py /tmp/native native 1
 python3 bench/inferrax43/theirs.py /tmp/bf16 bf16 1
+```
+
+`bench/inferrax43/any.py` runs window C for any engine over HTTP. The
+variables it needs are listed at its top, for example:
+
+```bash
+export INFERRAX=/path/to/inferrax LLAMA_SERVER=/path/to/llama-server
+export NANO_MTP_PATH=...
+python3 bench/inferrax43/any.py /tmp/llama llama-mtp1 1
 ```
 
 Run one at a time, with no other model loaded and a pause between runs.

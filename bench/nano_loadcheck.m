@@ -426,7 +426,7 @@ static size_t gExpectedLayerLens[28];
 // =========================================================================
 // Adaptive dense/up range preloader reference (tested on cold/partial/warm
 // + EINTR/short/EOF/EIO/mincore-fail + bounded memory + 0 FD leaks;
-// replaceable by Claude's bench/nano_autoload* via --autoload-inc!)
+// replaceable by bench/nano_autoload* via --autoload-inc!)
 // =========================================================================
 
 #ifdef NANO_AUTOLOAD_TEST_INC
@@ -957,7 +957,7 @@ int main(int argc, char **argv) {
 
 #ifdef NANO_LOADCHECK_AUTOLOAD
         // =================================================================
-        // Suite D: Direct verification of Claude's bench/nano_autoload.{inc,S}
+        // Suite D: Direct verification of bench/nano_autoload.{inc,S}
         //          (autoloadStart -> packSparse [pause/F_NOCACHE/resume] -> finish)
         // =================================================================
         setenv("NANO_AUTOLOAD", "1", 1);
